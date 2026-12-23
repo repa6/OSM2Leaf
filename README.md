@@ -1,12 +1,31 @@
 # OSM2Leaf
 
-> **This fork adds [leafmod](leafmod/README.en.md)** ([po polsku](leafmod/README.md)): a card-building
-> wizard for the ZE0 Leaf's QY7 unit (firmware X210ECNI.181, with an address search that rates other
-> versions), steering-wheel button functions, an on-screen battery/CAN display, alerts from Home
-> Assistant, a self-locking card, unlocking from the menu and DOOM. It is built entirely on the work of
-> **Marek Hobler ([neutrinus](https://github.com/neutrinus))**: this repository, osm2clarion and
-> leaf-hu-emulator. Thank you, Marek: without your research none of it would exist.
-> Fork maintained by [wbielak-stack](https://github.com/wbielak-stack). The original README follows unchanged.
+> ## This fork: leafmod
+>
+> **[leafmod](leafmod/README.en.md)** ([po polsku](leafmod/README.md)) is a card-building wizard for the ZE0
+> Leaf's QY7 unit (firmware X210ECNI.181; an address search rates other versions). From a copy of your own
+> map card it builds a new one with OSM maps, Polish menus and voice, flat skins, new steering-wheel button
+> functions (battery screen with a CAN logger, CARWINGS channel, phone voice assistant, service menu, DOOM),
+> **alerts from Home Assistant**, a self-locking card and unlocking from the unit's menu.
+>
+> ![The unit's menu in the three leafmod skins](leafmod/docs/img/skorki.png)
+>
+> **The biggest find for further hacking: the navigation unit has full internet access through the TCU's
+> 2G modem.** A program on the card dials the factory RAS entry (`DCCRasEntry`, about 8.5 s) and then uses
+> plain Winsock: DNS, TCP, ICMP. See **[Internet from the TCU modem](leafmod/docs/dev/en/internet-tcu.md)**
+> (with timings measured in a car).
+>
+> - **Download:** the ready package is under **[Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest)**:
+>   unzip it on Windows and run `uruchom.cmd` (needs WSL with Ubuntu), or follow the
+>   [installation guide](leafmod/docs/en/installation.md).
+> - **Docs:** [user guide](leafmod/README.en.md#documentation) and
+>   [developer notes](leafmod/docs/dev/en/architecture.md) (patch catalogue, address search, writing
+>   programs for WinCE/SH-4, alert protocol, emulator testing).
+>
+> leafmod is built entirely on the work of **Marek Hobler ([neutrinus](https://github.com/neutrinus))**:
+> this repository, osm2clarion and leaf-hu-emulator. Thank you, Marek: without your research none of it
+> would exist. Fork maintained by [wbielak-stack](https://github.com/wbielak-stack). The original README
+> follows unchanged.
 
 Tools and guides for the navigation unit of the **Nissan Leaf**, a Clarion
 head unit running Windows CE. The three features below are written for the

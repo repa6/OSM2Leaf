@@ -36,7 +36,11 @@ After the restart start “Ubuntu” from the Start menu and create a user.
 
 ## 3. leafmod
 
-In Ubuntu:
+**From the package (Windows):** download `leafmod-…zip` from [Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest),
+unzip it and run `uruchom.cmd`. The script copies leafmod into WSL, runs `leafmod setup` on the first
+run (asks for the `sudo` password) and then opens the wizard. Later runs open the wizard straight away.
+
+**From the repository**, in Ubuntu:
 
 ```
 sudo apt update && sudo apt install -y git

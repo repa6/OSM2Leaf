@@ -11,7 +11,8 @@
 - Numery zdarzeń dla programów pod przyciskami czytane z tablicy nazw zdarzeń ScreenStateCC.
 - Repozytorium bez plików Nissana i Clariona: skórki jako różnice względem fabrycznej skórki
   z karty, wzorce kodu jako skróty SHA-256 z krótkimi kotwicami.
-- leafmod w forku OSM2Leaf, dokumentacja po polsku i angielsku.
+- leafmod w forku OSM2Leaf, dokumentacja po polsku i angielsku, opis internetu z modemu TCU, zrzuty ekranu.
+- Paczka do pobrania z `uruchom.cmd` (start z Windows przez WSL) i `zrodla/budowa.sh` (powtarzalna kompilacja programów).
 - Na .181 obraz bajt w bajt taki jak z 0.5.3 (poza godziną w katalogu FAT i plikami parametrów).
 
 **EN**
@@ -21,9 +22,10 @@
   consent and stores it in the plan together with the card version), ✗ impossible (skipped, with the
   reason), = already there.
 - Event numbers for button programs are read from ScreenStateCC's event name table.
+- Download package with `uruchom.cmd` (start from Windows through WSL) and `zrodla/budowa.sh` (reproducible build of the card programs).
 - No Nissan or Clarion files in the repository: skins as differences against the factory skin read from
   the user's card, code patterns as SHA-256 digests with short anchors.
-- leafmod lives in a fork of OSM2Leaf; documentation in Polish and English.
+- leafmod lives in a fork of OSM2Leaf; documentation in Polish and English, notes on internet from the TCU modem, screenshots.
 - On .181 the image is byte-identical to 0.5.3 (apart from FAT timestamps and parameter files).
 
 ## 0.5.3 (2026-12-23)

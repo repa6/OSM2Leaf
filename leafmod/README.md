@@ -15,6 +15,23 @@ Z kopii Twojej własnej karty mapy buduje nową kartę:
 **Pamięci wewnętrznej radia leafmod nie zmienia.** Wszystko jest na karcie, więc powrót do stanu
 fabrycznego to włożenie oryginalnej karty. Kreator pracuje na kopii, a kopia oryginału jest tylko czytana.
 
+## Jak to wygląda
+
+![Menu w trzech skórkach: polska (kolory fabryczne), oliwka, grafit](docs/img/skorki.png)
+
+| | |
+| --- | --- |
+| ![Ekran baterii z danymi z CAN](docs/img/bateria.png) | ![Odblokowanie karty z menu radia](docs/img/odblokowanie-pl.png) |
+| Ekran baterii (niebieski przycisk na kierownicy): SoC, GID, SOH, temperatury, moc, rejestrator CAN | Odblokowanie karty z menu: Ustawienia → Inne |
+| ![DOOM na nawigacji](docs/img/doom.png) | ![Animacja startowa: Leaf z boku](docs/img/anim-leaf-auto.gif) |
+| DOOM, sterowanie dotykiem (tylko na postoju) | Animacja startowa „Leaf z boku”; są też [liście](docs/img/anim-liscie.gif), [wiedźma](docs/img/anim-wiedzma.gif) i [„How dare you…”](docs/img/anim-howdare.gif) |
+
+![Alert z Home Assistanta na górze ekranu](docs/img/alert.png)
+
+*Alert z Home Assistanta, pobrany przez modem auta. Zrzuty pochodzą z emulatora
+[leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator) (emulator nie rysuje mapy, stąd
+czarne tło pod alertem); ekran baterii pokazuje kilka ramek CAN podanych emulatorowi testowo.*
+
 ## Podziękowania
 
 leafmod nie powstałby bez pracy **Marka Hoblera ([neutrinus](https://github.com/neutrinus))**: projekt
@@ -51,7 +68,11 @@ Na innych wersjach kreator sam sprawdza, co się da (zobacz [zgodność](docs/pl
 
 ## Szybki start
 
-W Ubuntu w WSL (Windows 10/11):
+Najprościej: pobierz paczkę z **[Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest)**,
+rozpakuj ją w Windows i uruchom `uruchom.cmd`. Potrzebny jest WSL z Ubuntu (`wsl --install -d Ubuntu`
+w PowerShell jako administrator). Pierwsze uruchomienie instaluje leafmod i pyta o hasło `sudo`.
+
+Albo ręcznie, w Ubuntu w WSL (Windows 10/11):
 
 ```
 git clone https://github.com/wbielak-stack/OSM2Leaf ~/leaf/OSM2Leaf
@@ -78,6 +99,7 @@ Dla chcących rozwijać leafmod albo badać radio:
 - [Katalog łatek](docs/dev/pl/latki.md): co i gdzie zmienia każda łatka
 - [Wyszukiwanie adresów](docs/dev/pl/adresy.md): wzorce, ocena zgodności, nowa wersja oprogramowania
 - [Programy na kartę](docs/dev/pl/programy.md): kompilacja dla WinCE/SH-4, ABI, ekran, dotyk
+- [Internet z modemu TCU](docs/dev/pl/internet-tcu.md): RAS, Winsock, czasy z auta, ograniczenia, pomysły
 - [Protokół alertów](docs/dev/pl/protokol-alertow.md)
 - [Testy w emulatorze](docs/dev/pl/emulator.md)
 - [Skórki](docs/dev/pl/skorki.md): różnice względem fabrycznej skórki, poprawki

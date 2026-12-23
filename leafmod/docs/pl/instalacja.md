@@ -36,7 +36,11 @@ Po restarcie uruchom „Ubuntu” z menu Start i załóż użytkownika.
 
 ## 3. leafmod
 
-W Ubuntu:
+**Z paczki (Windows):** pobierz `leafmod-…zip` z [Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest),
+rozpakuj i uruchom `uruchom.cmd`. Skrypt kopiuje leafmod do WSL, przy pierwszym uruchomieniu robi
+`leafmod setup` (pyta o hasło `sudo`), a potem otwiera kreator. Kolejne uruchomienia od razu otwierają kreator.
+
+**Z repozytorium**, w Ubuntu:
 
 ```
 sudo apt update && sudo apt install -y git

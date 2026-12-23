@@ -16,6 +16,24 @@ running Windows CE. From a copy of your own map card it builds a new card with:
 back to factory state means putting the original card back. The wizard works on a copy and only ever
 reads the copy of your original card.
 
+## What it looks like
+
+![The menu in three skins: Polish (factory colours), olive, graphite](docs/img/skorki.png)
+
+| | |
+| --- | --- |
+| ![Battery screen with CAN data](docs/img/bateria.png) | ![Unlocking the card from the unit's menu](docs/img/unlock-en.png) |
+| Battery screen (blue steering-wheel button): SoC, GIDs, SOH, temperatures, power, CAN logger (labels in Polish) | Unlocking the card from the menu: Settings → Other |
+| ![DOOM on the navigation unit](docs/img/doom.png) | ![Boot animation: the Leaf from the side](docs/img/anim-leaf-auto.gif) |
+| DOOM with touch controls (parked only) | Boot animation “Leaf from the side”; there are also [leaves](docs/img/anim-liscie.gif), [witch](docs/img/anim-wiedzma.gif) and [“How dare you…”](docs/img/anim-howdare.gif) |
+
+![An alert from Home Assistant at the top of the screen](docs/img/alert.png)
+
+*An alert from Home Assistant, fetched through the car's modem (text in Polish: “Storm nearby”).
+Screenshots are from the [leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator) (the
+emulator does not draw the map, hence the black background under the alert); the battery screen
+shows a few test CAN frames fed to the emulator.*
+
 ## Thanks
 
 leafmod would not exist without the work of **Marek Hobler ([neutrinus](https://github.com/neutrinus))**:
@@ -53,7 +71,11 @@ the wizard checks what is possible by itself (see [compatibility](docs/en/compat
 
 ## Quick start
 
-In Ubuntu on WSL (Windows 10/11):
+The easiest way: download the package from **[Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest)**,
+unzip it on Windows and run `uruchom.cmd`. You need WSL with Ubuntu (`wsl --install -d Ubuntu` in
+PowerShell as administrator). The first run installs leafmod and asks for the `sudo` password.
+
+Or by hand, in Ubuntu on WSL (Windows 10/11):
 
 ```
 git clone https://github.com/wbielak-stack/OSM2Leaf ~/leaf/OSM2Leaf
@@ -81,6 +103,7 @@ For those who want to develop leafmod or study the head unit:
 - [Patch catalogue](docs/dev/en/patches.md): what and where each patch changes
 - [Address search](docs/dev/en/addresses.md): patterns, compatibility rating, a new firmware version
 - [Programs for the card](docs/dev/en/programs.md): building for WinCE/SH-4, ABI, screen, touch
+- [Internet from the TCU modem](docs/dev/en/internet-tcu.md): RAS, Winsock, timings from the car, limits, ideas
 - [Alert protocol](docs/dev/en/alerts-protocol.md)
 - [Testing in the emulator](docs/dev/en/emulator.md)
 - [Skins](docs/dev/en/skins.md): differences against the factory skin, fixes
