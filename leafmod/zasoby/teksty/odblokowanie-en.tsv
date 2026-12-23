@@ -1,0 +1,8 @@
+# Odblokowanie karty z menu (card_unlock.py), skórka .181, slot angielski (OSM2Leaf unlock-en.tsv, numeracja .181).
+10	130	Unlock Map SD Card
+8	117	Unlock the map SD card (slot B)?  After the next start the maps will not run in this car, but a PC can read the card.  Touch OK to unlock.
+8	118	Unlocking.  Do not turn the power off.
+8	119	Reading of the map SD card failed.
+8	120	Unlock failed.
+8	121	Map SD card unlocked.  It can now be read on a PC or used in another car.
+8	122	Unlock failed.  The card may already be unlocked.

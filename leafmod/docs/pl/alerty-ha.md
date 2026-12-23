@@ -1,0 +1,88 @@
+# Alerty z Home Assistanta
+
+[English](../en/ha-alerts.md) · [← README](../../README.md)
+
+Radio po starcie co kilka minut pyta Home Assistanta przez **modem TCU** auta. Nowy alert pokazuje
+raz, jako pasek u góry ekranu, bez zasłaniania nawigacji: na przykład burzę, otwarte drzwi garażu
+albo koniec ładowania w domu.
+
+- Kolor paska według wagi: **info** cyjan, **uwaga** bursztyn, **alarm** czerwień.
+- Gdy otwarty jest ekran baterii, alert czeka, aż ekran się zamknie.
+- W następnym zapytaniu auto potwierdza Home Assistantowi, które alerty pokazało.
+
+## 1. Integracja w Home Assistancie
+
+1. Skopiuj `leafmod/ha/custom_components/leaf_alerty/` do `config/custom_components/` w HA.
+2. Wygeneruj klucz (64 znaki szesnastkowe), np. `openssl rand -hex 32`.
+3. Dodaj do konfiguracji, np. jako pakiet `packages/leaf_alerty.yaml`, na wzór
+   `leafmod/ha/packages/leaf_alerty.yaml.przyklad`:
+
+   ```yaml
+   leaf_alerty:
+     klucz: "TWÓJ_KLUCZ_64_ZNAKI_HEX"
+   ```
+
+4. Restart Home Assistanta.
+
+Integracja daje:
+- usługę **`leaf_alerty.wyslij`** (tytuł, tekst, poziom `info`/`uwaga`/`alarm`, czas ważności `waznosc_min`,
+  czas na ekranie `sekundy`, opcjonalny `id`), która zwraca identyfikator alertu, i **`leaf_alerty.usun`**,
+- przycisk **Leaf testowy alert**,
+- sensory **Leaf alerty aktywne** (z listą czekających i doręczonych) i **Leaf alerty ostatnie odpytanie**,
+- zdarzenie **`leaf_alert_pokazany`** po potwierdzeniu przez auto.
+
+Przykład automatyzacji:
+
+```yaml
+action: leaf_alerty.wyslij
+data:
+  tytul: "Burza"
+  tekst: "Wyładowania 8 km od domu"
+  poziom: uwaga
+  waznosc_min: 60    # minut, potem alert przepada
+  sekundy: 15        # czas na ekranie
+```
+
+## 2. Droga z auta do HA: zwykły HTTP
+
+W radiu nie ma TLS, więc auto pyta po **zwykłym HTTP na porcie 80**. Treść i tak jest chroniona:
+zapytanie i odpowiedź są szyfrowane i podpisane kluczem (ChaCha20-Poly1305). Na każde zapytanie
+bez poprawnego podpisu HA odpowiada 404.
+
+Trzeba więc wystawić ścieżkę `/api/leaf_alerty/p` po HTTP, bez przekierowania na HTTPS. Z **Cloudflare**:
+**Rules → Configuration Rules → Create rule**, warunek `Hostname equals twoja.domena` **i**
+`URI Path equals /api/leaf_alerty/p`, ustawienia:
+- **Automatic HTTPS Rewrites: Off**,
+- **Browser Integrity Check: Off**: auto wysyła gołe zapytanie HTTP/1.0 bez nagłówków przeglądarki,
+- **SSL: Off**, jeśli w SSL/TLS masz włączone **Always Use HTTPS**.
+
+Bot Fight Mode na darmowym planie nie da się wyłączyć regułą. Jeśli blokuje auto, w `wba.log`
+zobaczysz kod 403.
+
+## 3. Ustawienia w leafmodzie
+
+Plik `~/leaf/leafmod-dane/alerty.json`:
+
+```json
+{"host": "twoja.domena", "port": 80, "sciezka": "/api/leaf_alerty/p",
+ "klucz": "TEN_SAM_KLUCZ_CO_W_HA", "co_ile": 180, "start": 60}
+```
+
+`co_ile` to odstęp między zapytaniami w sekundach, a `start` to opóźnienie pierwszego zapytania
+po starcie radia. W kreatorze włącz łatkę **Alerty z Home Assistanta** i zbuduj kartę. Kreator
+zapisze ustawienia na kartę jako `WBA.CFG`.
+
+## 4. Test
+
+1. W HA naciśnij **Leaf testowy alert**.
+2. W aucie z włączonym radiem pasek powinien się pojawić w ciągu `co_ile` sekund, domyślnie 3 minut.
+3. W HA sensor **Leaf alerty ostatnie odpytanie** pokazuje, kiedy auto ostatnio pytało.
+
+Log w radiu: `wba.log` na karcie, bez klucza i treści alertów.
+
+## Modem i transfer
+
+Jeśli połączenie już jest (np. nawigacja pobiera kanał OCW), program z niego korzysta. Inaczej
+dzwoni wpisem RAS nawigacji (około 8,5 s) i po zapytaniu się rozłącza. Jedno zapytanie to kilkaset
+bajtów, ale operator może liczyć każdą sesję w zaokrągleniu, np. do 100 kB. Sprawdź swój cennik
+i dobierz `co_ile`.

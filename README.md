@@ -1,5 +1,13 @@
 # OSM2Leaf
 
+> **This fork adds [leafmod](leafmod/README.en.md)** ([po polsku](leafmod/README.md)): a card-building
+> wizard for the ZE0 Leaf's QY7 unit (firmware X210ECNI.181, with an address search that rates other
+> versions), steering-wheel button functions, an on-screen battery/CAN display, alerts from Home
+> Assistant, a self-locking card, unlocking from the menu and DOOM. It is built entirely on the work of
+> **Marek Hobler ([neutrinus](https://github.com/neutrinus))**: this repository, osm2clarion and
+> leaf-hu-emulator. Thank you, Marek: without your research none of it would exist.
+> Fork maintained by [wbielak-stack](https://github.com/wbielak-stack). The original README follows unchanged.
+
 Tools and guides for the navigation unit of the **Nissan Leaf**, a Clarion
 head unit running Windows CE. The three features below are written for the
 **ZE0 (2011–2012)** car and its QY7 unit, which is where everything here was

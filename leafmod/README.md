@@ -1,0 +1,94 @@
+# leafmod
+
+**[English version](README.en.md)**
+
+Kreator kart nawigacji do **Nissana Leaf ZE0 (2011–2013)**, radio Clarion QY7 z Windows CE.
+Z kopii Twojej własnej karty mapy buduje nową kartę:
+
+- **mapy z OpenStreetMap** (Polska albo inny kraj Europy), z polskimi literami, adresami, POI i ładowarkami,
+- **polskie menu**, płaskie skórki (oliwka, grafit) i **polski lektor**,
+- **nowe funkcje przycisków**: ekran baterii z rejestratorem CAN, ulubiony kanał CARWINGS,
+  asystent głosowy telefonu, menu serwisowe jednym przyciskiem, sonda modemu… i DOOM,
+- **alerty z Home Assistanta** na ekranie nawigacji, pobierane przez modem auta,
+- **karta, która sama blokuje się do auta**, i odblokowanie karty z menu radia, bez LeafSDTools.
+
+**Pamięci wewnętrznej radia leafmod nie zmienia.** Wszystko jest na karcie, więc powrót do stanu
+fabrycznego to włożenie oryginalnej karty. Kreator pracuje na kopii, a kopia oryginału jest tylko czytana.
+
+## Podziękowania
+
+leafmod nie powstałby bez pracy **Marka Hoblera ([neutrinus](https://github.com/neutrinus))**: projekt
+**[OSM2Leaf](https://github.com/neutrinus/OSM2Leaf)** (rozpracowanie karty, obrazów CE, skórek, blokady
+karty i dziesiątki narzędzi, z których leafmod korzysta na każdym kroku), fork
+**[osm2clarion](https://github.com/neutrinus/osm2clarion)**, który buduje mapy, i emulator radia
+**[leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator)**, na którym sprawdzana jest każda łatka, zanim trafi do auta. To repozytorium jest
+forkiem OSM2Leaf za zgodą i namową autora. Dziękuję!
+
+Dalej, w kolejności, w jakiej leafmod z nich korzysta:
+- [albertbm/osm2clarion](https://github.com/albertbm/osm2clarion): oryginalny generator map Clarion,
+- [developerfromjokela/LeafSDTools](https://github.com/developerfromjokela/leafsdtools): pierwsze narzędzia
+  do kart i wiedza o blokadzie CMD42,
+- współtwórcy [OpenStreetMap](https://www.openstreetmap.org/copyright) i [Geofabrik](https://download.geofabrik.de/) (dane map),
+- [Piper](https://github.com/rhasspy/piper) i głos `gosia` (polski lektor),
+- [ozkl/doomgeneric](https://github.com/ozkl/doomgeneric), id Software (DOOM i wersja shareware),
+- czcionki [Fira Sans](https://github.com/mozilla/Fira) i [B612](https://github.com/polarsys/b612) (licencja OFL).
+
+## Co działa i gdzie było sprawdzane
+
+Wszystko powstało i jest sprawdzane na oprogramowaniu **X210ECNI.181** (część 470-2824-51).
+Na innych wersjach kreator sam sprawdza, co się da (zobacz [zgodność](docs/pl/zgodnosc.md)).
+
+| Funkcja | Emulator | W aucie |
+| --- | :---: | :---: |
+| Mapy OSM Polski, polskie menu, skórki, lektor, ikony | ✓ | ✓ |
+| Ekran baterii + rejestrator CAN (niebieski przycisk) | ✓ | ✓ |
+| Sonda modemu TCU (połączenie, ping, HTTP) | — | ✓ |
+| Asystent głosowy telefonu (AT+BVRA) | — | ✓ (ograniczenia po stronie Gemini) |
+| Alerty z Home Assistanta | ✓ | ✓ |
+| DOOM | ✓ | ✓ |
+| Samoblokada i odblokowanie karty z menu | ✓ | do potwierdzenia |
+| Karty z innym oprogramowaniem niż .181 | ✓ (.181, X212ECNI.080) | — |
+
+## Szybki start
+
+W Ubuntu w WSL (Windows 10/11):
+
+```
+git clone https://github.com/wbielak-stack/OSM2Leaf ~/leaf/OSM2Leaf
+bash ~/leaf/OSM2Leaf/leafmod/instaluj.sh
+leafmod
+```
+
+Pełna instrukcja: **[instalacja](docs/pl/instalacja.md)**, potem **[kreator krok po kroku](docs/pl/kreator.md)**.
+
+## Dokumentacja
+
+Dla użytkownika:
+- [Instalacja](docs/pl/instalacja.md): WSL, kopia oryginalnej karty, pierwsze uruchomienie
+- [Kreator krok po kroku](docs/pl/kreator.md): mapy, przyciski, łatki, nagrywanie karty
+- [Przyciski i programy](docs/pl/przyciski.md): co można podpiąć pod który przycisk
+- [Blokada karty](docs/pl/blokada-karty.md): pierwsze włożenie, odblokowanie, odzyskiwanie
+- [Alerty z Home Assistanta](docs/pl/alerty-ha.md): integracja HA, Cloudflare, test
+- [DOOM](docs/pl/doom.md): sterowanie, wyjście, ograniczenia
+- [Zgodność z innymi wersjami oprogramowania](docs/pl/zgodnosc.md)
+- [Pytania i problemy](docs/pl/faq.md)
+
+Dla chcących rozwijać leafmod albo badać radio:
+- [Architektura](docs/dev/pl/architektura.md): karta, obrazy A i B, przebieg budowy
+- [Katalog łatek](docs/dev/pl/latki.md): co i gdzie zmienia każda łatka
+- [Wyszukiwanie adresów](docs/dev/pl/adresy.md): wzorce, ocena zgodności, nowa wersja oprogramowania
+- [Programy na kartę](docs/dev/pl/programy.md): kompilacja dla WinCE/SH-4, ABI, ekran, dotyk
+- [Protokół alertów](docs/dev/pl/protokol-alertow.md)
+- [Testy w emulatorze](docs/dev/pl/emulator.md)
+- [Skórki](docs/dev/pl/skorki.md): różnice względem fabrycznej skórki, poprawki
+
+Historia zmian: [CHANGELOG.md](CHANGELOG.md). Licencje: [NOTICE.md](NOTICE.md).
+
+## Bezpieczeństwo i prawo
+
+- Repozytorium **nie zawiera** plików Nissana, Clariona ani Hitachi. Skórki leafmod są zapisane jako
+  różnice względem fabrycznej skórki, którą kreator czyta z Twojej karty; bez niej są bezużyteczne.
+  Wzorce kodu to skróty SHA-256 z krótkimi kotwicami.
+- Nie publikuj kopii swojej karty, zrzutów pamięci radia ani PIN-u karty.
+- Rozpracowanie oprogramowania służy zgodności (własne mapy, własne funkcje w swoim aucie).
+- Grę uruchamiaj tylko na postoju. Funkcje pod przyciskami nie zastępują uwagi na drodze.

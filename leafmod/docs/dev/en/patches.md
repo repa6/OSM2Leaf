@@ -1,0 +1,108 @@
+# Patch catalogue
+
+[Polski](../pl/latki.md) · [← README](../../../README.en.md)
+
+Addresses are for **X210ECNI.181**. On other versions `narzedzia/adresy.py` finds the same locations
+([address search](addresses.md)). Every patch changes **both copies** of image A and recomputes `SUM4`.
+
+## Buttons: `narzedzia/leaf_hook.py`
+
+A button should load a program from the card (`LoadLibraryW("\SystemSD\wb.dll")`). The calling code has
+to fit somewhere, so leafmod uses two dead handlers of the Japanese ETC system in ScreenStateCC (ETC
+events never arrive in a European car):
+
+- **CAVE1** `0x02b49cac` (handler of `SS_INTERRUPT_REDIRECT_ETCS_CC_ITR_CARD_OUT_INTERRUPT`, 112 B):
+  `rts; mov #0,r0`, then trampoline 1 (`+0x04`: `r4 = path; jmp LoadLibraryW`) with the string
+  `\SystemSD\wb.dll`, and trampoline 2 (`+0x38`) with `\SystemSD\wb2.dll`,
+- **CAVE2** `0x02b49e28` (handler of `TIMEOUT_IMP_ETC_CARD_INSERT_ON_USE`, up to `0x02b49ecc`):
+  trampoline 3 (`wb3.dll`, TALK held) and the autostart code.
+
+`LoadLibraryW` is called through the module's import stub (`0x02b36180`).
+
+| Site | Button | Change |
+| --- | --- | --- |
+| `vr` | TALK short on the map | the handler calls `SetVariableValue(118, "VR")`, which switches to the voice recognition screen. The `mov.l` loading the function address (`0x02b65b54`) → `mov r6,r0`, and the constant holding the address of the “VR” string (`0x02b65e18`) → the trampoline address. So the call lands in the trampoline |
+| `ev` | ZERO EMISSION | the same at `SetVariableValue(118, "EvMenu")`: `0x02b476d8` → `mov r6,r1`, constant `0x02b4772c` |
+| `range` | blue | the common handler of `SK_HWK_ARRIVE_AREA_CLICK`, `SetVariableValue(92, "false")`: `0x02b6c914` → `mov r6,r1`, the “false” constant `0x02b6cb9c` → trampoline, and the call that shows the range (`jsr @r3`, `0x02b6c926`) → `nop` |
+| `vrlong` | TALK held | the `SK_HWK_VR_LONG_PRESS` block (`0x02b65ba2`, 10 B) → `mov.l @(slot),r0; jsr @r0; nop; bra epilogue; nop`. The slot `0x02b65be0` (a pair of constants `0x161/0x15f` used only by this block) gets the address of trampoline 3, and the jump goes to the function's “return 1” epilogue (`0x02b65b12`) |
+
+When two buttons have different functions (`--site2`), the constant at their site points to trampoline 2.
+
+## Autostart (alerts): `leaf_hook.py --site auto`
+
+All calls of `StateContext::EventHandler` in ScreenStateCC go through the import stub `0x02c89b54`
+(`mov.l @(pool),r0; mov.l @r0,r0; jmp @r0`, pool `0x02c89b5c` = IAT slot `0x01cd81e4`). The patch
+points the pool at a word in CAVE2 (`0x02b49e8c`) that holds the address of the autostart code
+(`0x02b49e60`). The autostart code:
+
+1. if the flag (`0x01cfaff0`, the unused tail of the last `.data` page) ≠ 0 → jump to the real
+   EventHandler,
+2. otherwise sets the flag, saves `pr`, `r4`, `r5`, reserves the 16 B argument area (MS SH-4 ABI) and
+   calls `LoadLibraryW("\SystemSD\wba.dll")`,
+3. restores the registers and jumps to EventHandler through the IAT, so the battery screen's IAT hook
+   keeps working.
+
+The program is loaded once per head unit start, on the first UI event. A missing `wba.dll` causes no
+further attempts. The autostart needs the CAVE2 entry to be `rts` (as with `vrlong`), so it runs after
+the button patch.
+
+## Assistant: `narzedzia/bt_bvra.py`
+
+BT_MGR sends HFP AT commands to the BT module through `HOST_HFP_CUSTOM_CMD_REQ` (`0x59`). The text of
+command no. 1 (IOCTL `0x801920e4`, `bt_hfp_rap_sendCustomCmd`) is assembled character by character by
+function `0x036799f4` (`mov #char,r0; mov.b r0,@(n,gbr)`). The factory text is `AT+CIND=?`. The patch
+changes 5 `mov #imm` constants (`0x03679a84…0x03679a9e`) so this entry sends `AT+BVRA=1` (same length).
+It is triggered by `wb_asystent.dll`.
+
+## Unlock from the menu: `narzedzia/card_unlock.py`
+
+A port of OSM2Leaf's `ze0_mapcard_unlock.py` (target .158) to .181. The Settings > Others
+> “Initialisation of Map SD Memory Card” entry in Navi.exe:
+
+1. the string `L"DSK8:"` (`0x1cec58`) → `L"DSK1:"`: work on the map card (slot B), not slot A,
+2. `0x4bf1be` `jsr @r3` (check of the slot A card) → `mov #0,r0` (“card OK” without touching a card),
+3. `0x4ddd5a` `tst r2,r2` → `clrt`,
+4. `0x4ddd6e` → `bra 0x4ddd94; nop`: after `CLR_PWD` skip zeroing and formatting.
+
+The text “Unlock Map SD Card” (Polish: “Odblokuj kartę SD z mapami”) is written into the skin by
+`narzedzia/skn_teksty.py` (OSM2Leaf's `aui_translate.py` engine; in .181 the text table is at a different
+address than in .158, so it is searched for).
+
+## Self-lock: `narzedzia/card_selflock.py` + `zasoby/exe/wblock.exe`
+
+The OSM2Leaf tool replaces `PRGUpdate.exe` in both image B banks with `wblock.exe` (source
+`zrodla/wblock.c`, a port of OSM2Leaf's MapCardLock). In update mode the program:
+
+1. switches update mode off (`CApi_SetBootMode(0)`),
+2. reads the PIN (`FMD1:` IOCTL `0x80112000`, block 5, `+0x100`, 16 B, like LeafSDTools),
+3. if the card has no password: after 10 s `SET_PWD` on `DSK1:` and a check. A card with a password is
+   left alone,
+4. the RESTART button lies over the factory “Yes” of the UpdateMng program, which clears the VEUP record
+   (`0x5A` → `0xFFFF`) and restarts the unit.
+
+The PIN never goes to the screen, a log or the card.
+
+## Other patches (OSM2Leaf tools)
+
+| Patch | Tool | Where |
+| --- | --- | --- |
+| Consent screen | `narzedzia/ze0_consent_181.py` (from OSM2Leaf + .181 numbers: `SK_SCT_AGREE_CLICK 0x08ab`, `SK_OTH_SCREEN_UNLOCK 0x0896`) | ScreenStateCC, consent state handler |
+| Petrol stations | `landmark_kinds.py` | setting block 0 in image A |
+| Chain icons | `bicon_badges.py` + `imgpatch.py` | `BICON001/BICON001.DAT` on FAT |
+| Leaf marker | `rom_png.py replace` | PNG pictures in image A |
+| Skin | `skin_recolour.write_back` + `skn_delta.py` | `substance.skn` in TFAT16 |
+| Voice | `gid_voice.py` (Piper), `speech_swap.py`, `imgpatch.py` | `SPEECH/IT/…` (and `BE`) on FAT |
+| Animation | `opng.py card --write` | `OPNG/MKR_OPNG/NISSAN/OIXXEVNI.001` on FAT |
+
+## Button programs: parameters
+
+The wizard writes a `WBn.TXT` file next to each program (comma-separated numbers, decimal or `0x…`):
+
+| Program | Parameters |
+| --- | --- |
+| `wb_kanal.dll` | channel number, state `CWS_INFO_FAVORITE_CHANNEL_LIST_INI` (114), event `SK_SCT_FAVORITE_LIST_CLICK` (`0x9b2`) |
+| `wb_leafspy.dll` | event of the button that toggles the screen (e.g. `0x86a`), IAT slot of `EventHandler` (`0x01cd81e4`) |
+| `wb_zdarzenie.dll` | list of events to send: `SK_HWK_MAP_CLICK` (`0x872`), `SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK` (`0xbaf`) |
+
+The values in brackets are for .181. On another version the wizard writes the numbers found by event
+name; without the file the programs use the .181 values.

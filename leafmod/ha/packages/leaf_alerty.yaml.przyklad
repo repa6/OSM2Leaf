@@ -1,0 +1,6 @@
+# Pakiet HA dla alertów Leafa (leafmod). Skopiuj jako packages/leaf_alerty.yaml i wpisz własny klucz:
+#   openssl rand -hex 32
+# Ten sam klucz wpisz w ~/leaf/leafmod-dane/alerty.json ("klucz").
+leaf_alerty:
+  klucz: "WPISZ_64_ZNAKI_HEX"
+  # sciezka: /api/leaf_alerty/p

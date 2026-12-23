@@ -1,0 +1,698 @@
+"""Budowa obrazu karty: zestaw map -> przyciski -> łatki -> obraz (+ nagranie)."""
+import filecmp
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+from . import konf as K
+from . import mapy
+from . import srodowisko as S
+from . import ui
+from . import zgodnosc as ZG
+
+# ---------------------------------------------------------------- przyciski
+
+PRZYCISKI = [
+    # znacznik, opis, zdarzenie ScreenState (do przełączania ekranu baterii)
+    ('vr', 'TALK krótko (na ekranie mapy)', 0x878),
+    ('vrlong', 'TALK przytrzymany (na ekranie mapy)', 0x877),
+    ('range', 'Niebieski przycisk zasięgu (kierownica)', 0x86a),
+    ('ev', 'ZERO EMISSION (panel)', 0x871),
+]
+AKCJE = [
+    ('fabryczne', 'FABRYCZNE'),
+    ('bateria', 'Ekran baterii + rejestrator CAN'),
+    ('kanal', 'Kanał CARWINGS (ulubiony nr ...)'),
+    ('asystent', 'Asystent głosowy telefonu (Siri / Google) - TEST'),
+    ('serwis', 'Menu serwisowe (System Diagnostic Menu)'),
+    ('modem', 'Sonda modemu TCU i internetu (do testów)'),
+    ('sonda', 'Sonda diagnostyczna BT/USB (do testów)'),
+    ('doom', 'DOOM (wersja shareware, sterowanie dotykiem; tylko na postoju)'),
+]
+DLL = {'bateria': 'wb_leafspy.dll', 'kanal': 'wb_kanal.dll', 'sonda': 'wb_sonda.dll', 'asystent': 'wb_asystent.dll',
+       'serwis': 'wb_zdarzenie.dll', 'modem': 'wb_modem.dll', 'doom': 'wb_doom.dll'}
+PARAM_TXT = {'serwis': '0x872,0xbaf'}     # zdarzenia ScreenState: MAP, potem SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK
+KROTKO = {'vr': 'TALK krótko (mapa)', 'vrlong': 'TALK przytrzymany (mapa)', 'range': 'niebieski (kierownica)',
+          'ev': 'ZERO EMISSION (panel)'}
+FABRYCZNIE = {'vr': 'rozpoznawanie mowy', 'vrlong': 'komunikat', 'range': 'pokazuje zasięg', 'ev': 'menu Zero Emission'}
+
+
+def opis_akcji(a):
+    if not a or a.get('akcja', 'fabryczne') == 'fabryczne':
+        return 'FABRYCZNE'
+    if a['akcja'] == 'kanal':
+        return 'kanał CARWINGS nr %s' % a.get('nr', '?')
+    if a['akcja'] == 'bateria':
+        return 'ekran baterii'
+    if a['akcja'] == 'sonda':
+        return 'sonda diagnostyczna'
+    if a['akcja'] == 'asystent':
+        return 'asystent głosowy (test)'
+    if a['akcja'] == 'serwis':
+        return 'menu serwisowe'
+    if a['akcja'] == 'modem':
+        return 'sonda modemu'
+    if a['akcja'] == 'doom':
+        return 'DOOM'
+    return dict(AKCJE)[a['akcja']]
+
+
+def przydziel(przyc):
+    """{przycisk: {akcja,..}} -> (sloty {wb|wb2|wb3: (akcja, parametr)}, site1, site2) albo SystemExit z opisem."""
+    act = {k: v for k, v in przyc.items() if v and v.get('akcja', 'fabryczne') != 'fabryczne'}
+    bat = [k for k, v in act.items() if v['akcja'] == 'bateria']
+    if len(bat) > 1:
+        raise ValueError('ekran baterii może być pod jednym przyciskiem (jest pod: %s)' % ', '.join(bat))
+    ev = dict((k, e) for k, _, e in PRZYCISKI)
+
+    def klucz(k):
+        v = act[k]
+        if v['akcja'] == 'kanal':
+            return ('kanal', int(v['nr']))
+        if v['akcja'] == 'bateria':
+            return ('bateria', ev[k])
+        return (v['akcja'], 0)
+    sloty, site1, site2 = {}, [], []
+    if 'vrlong' in act:
+        sloty['wb3'] = klucz('vrlong')
+    inne = [k for k in ('vr', 'range', 'ev') if k in act]
+    grupy = []
+    for k in inne:
+        g = klucz(k)
+        if g not in grupy:
+            grupy.append(g)
+    if len(grupy) > 2:
+        raise ValueError('przyciski TALK krótko / niebieski / ZE mogą mieć najwyżej dwie RÓŻNE funkcje '
+                         '(ograniczenie łatki: dwa miejsca na DLL), a mają %d' % len(grupy))
+    for k in inne:
+        i = grupy.index(klucz(k))
+        (site1 if i == 0 else site2).append(k)
+        sloty['wb' if i == 0 else 'wb2'] = klucz(k)
+    return sloty, site1, site2
+
+
+def menu_przyciski(plan, Z):
+    przyc = plan.setdefault('przyciski', {})
+    dostepne = [k for k, _, _ in PRZYCISKI if ZG.ocena(Z, 'btn:' + k)[0] in ('pewne', 'mozliwe')]
+    for k in list(przyc):
+        if k not in dostepne:
+            przyc.pop(k)
+    if not dostepne:
+        ui.info('Na tej karcie (%s) nie da się podpiąć funkcji pod przyciski:\n\n%s\n\n'
+                'Wszystkie przyciski zostają FABRYCZNE.' % (Z['wersja'], '\n'.join(
+                    '  ✗ %s: %s' % (KROTKO[k], ZG.ocena(Z, 'btn:' + k)[1]) for k, _, _ in PRZYCISKI)))
+        plan['przyciski'] = {}
+        return
+    while True:
+        def etykieta(k):
+            oc = ZG.ocena(Z, 'btn:' + k)[0]
+            if oc == 'niemozliwe':
+                return '%-28s [NIEDOSTĘPNY na tej karcie]' % KROTKO[k]
+            o = opis_akcji(przyc.get(k))
+            o = o if o != 'FABRYCZNE' else '[FABRYCZNE: ' + FABRYCZNIE[k] + ']'
+            return '%-28s %s%s' % (KROTKO[k], o, '  (? niesprawdzone na %s)' % Z['wersja'] if oc == 'mozliwe' else '')
+        poz = [(k, etykieta(k)) for k, o, _ in PRZYCISKI]
+        poz += [('dalej', '>> Dalej: łatki niezwiązane z przyciskami')]
+        w = ui.menu('Przyciski. Wybierz przycisk, żeby zmienić jego funkcję (FABRYCZNE = jak w oryginale).', poz, 'dalej')
+        if w == 'dalej':
+            try:
+                przydziel(przyc)
+                return
+            except ValueError as e:
+                ui.info('Tak się nie da: %s' % e)
+                continue
+        if w not in dostepne:
+            ui.info('%s: nie da się na tej karcie.\n\n%s' % (KROTKO[w], ZG.ocena(Z, 'btn:' + w)[1]))
+            continue
+        cur = (przyc.get(w) or {}).get('akcja', 'fabryczne')
+        akcje = []
+        for k, o in AKCJE:
+            oc = 'pewne' if k == 'fabryczne' else ZG.ocena(Z, 'akcja:' + k)[0]
+            if oc == 'niemozliwe':
+                continue
+            akcje.append((k, o + ('  (? niesprawdzone na %s)' % Z['wersja'] if oc == 'mozliwe' else '')))
+        a = ui.wybor_jednego('Funkcja przycisku: %s' % dict((k, o) for k, o, _ in PRZYCISKI)[w], akcje,
+                             cur if cur in dict(akcje) else 'fabryczne')
+        if a != 'fabryczne':
+            potrzebne = ['btn:' + w, 'akcja:' + a]
+            if any(ZG.ocena(Z, k)[0] == 'mozliwe' for k in potrzebne):
+                ZG.zatwierdz(Z, plan, potrzebne)
+                if not all(ZG.dozwolone(Z, plan, k) for k in potrzebne):
+                    ui.info('Bez zgody - %s zostaje FABRYCZNY.' % KROTKO[w])
+                    przyc.pop(w, None)
+                    continue
+        if a == 'kanal':
+            nr = ui.tekst('Numer kanału na liście ulubionych CARWINGS (Information > Favourite Channels), 1-99:',
+                          str((przyc.get(w) or {}).get('nr', 3)))
+            if not nr.isdigit() or not 1 <= int(nr) <= 99:
+                ui.info('Numer musi być od 1 do 99.')
+                continue
+            przyc[w] = {'akcja': 'kanal', 'nr': int(nr)}
+        else:
+            przyc[w] = {'akcja': a}
+
+
+# ---------------------------------------------------------------- łatki
+
+LATKI = [
+    # znacznik, opis, domyślnie
+    ('zgoda', 'Bez ekranu zgody "OK" przy starcie', True),
+    ('lektor', 'Polski lektor (Piper, głos gosia) w miejscu włoskiego', True),
+    ('lektor_en', 'Polski lektor także w miejscu angielskiego (angielskie menu + polski głos)', False),
+    ('ikony', 'Ikony sieci na mapie (Orlen, BP, Biedronka, Żabka, IKEA, McDonald\'s...)', True),
+    ('stacje', 'Stacje paliw zawsze widoczne na mapie', True),
+    ('znacznik', 'Leaf (widok z góry) jako znacznik auta', True),
+    ('odblokowanie', 'Odblokowanie karty z menu (Ustawienia > Inne, zamiast formatu slotu A)', True),
+    ('samoblokada', 'Samoblokada karty do auta (raz, w trybie aktualizacji z menu serwisowego)', True),
+    ('alerty', 'Alerty z Home Assistanta (startują same, pasek u góry ekranu; dane w leafmod-dane/alerty.json)', False),
+]
+SKORKI = [
+    ('fabryczna', 'Fabryczna (bez zmian)', None),
+    ('polska', 'Polskie menu, kolory fabryczne', 'pl.skd'),
+    ('oliwka', 'Polskie menu, oliwkowa płaska skórka', 'oliwka.skd'),
+    ('grafit', 'Polskie menu, grafitowa płaska skórka', 'grafit.skd'),
+]
+ANIMACJE = [('fabryczna', 'Fabryczna (Zero Emission)', None), ('auto', 'Leaf z boku (rysunek auta, oliwkowa)', 'leaf_auto.001'),
+            ('liscie', 'Liść (spokojna, oliwkowa)', 'liscie.001'),
+            ('wiedzma', 'Wiedźma', 'wiedzma.001'), ('howdare', 'How dare you… (transparent, zmiana nastawienia)', 'howdare.001'), ('rysunek', 'Z własnego rysunku kreskowego (PNG)', None)]
+
+
+def _sciezka_png(p):
+    p = p.strip().strip('"').strip("'")
+    if len(p) > 2 and p[1] == ':' or p.startswith('\\\\'):
+        from . import nagraj
+        p = nagraj.winpath_u(p)
+    return os.path.expanduser(p)
+
+
+def menu_rysunek(lt):
+    """Wybór rysunku, poziomu detali i napisów; robi podgląd GIF. Zwraca False gdy anulowano."""
+    from . import animacja as A
+    r = lt.get('rysunek', {})
+    while True:
+        p = ui.tekst('Ścieżka do rysunku PNG (ciemne linie na jasnym tle, widok z boku;\n'
+                     'można wkleić ścieżkę Windows, np. C:\\Users\\...\\leaf.png):', r.get('zrodlo', ''))
+        if not p:
+            return False
+        png = _sciezka_png(p)
+        if os.path.isfile(png):
+            break
+        ui.info('Nie ma pliku: %s' % png)
+    det = ui.wybor_jednego('Poziom detali rysunku:', A.DETALE, r.get('detal', '0.6'))
+    napis = ui.tekst('Duży napis pod rysunkiem (- = bez napisu):', r.get('napis') or 'LEAF').strip()
+    podpis = ui.tekst('Mały podpis (- = bez podpisu):', r.get('podpis') or 'ZERO EMISSION').strip()
+    napis = '' if napis == '-' else napis
+    podpis = '' if podpis == '-' else podpis
+    r = {'zrodlo': p, 'plik': A.zachowaj(png), 'detal': det, 'napis': napis, 'podpis': podpis}
+    gif = os.path.join(K.DANE, 'podglad_animacji.gif')
+    ui.naglowek('podgląd animacji')
+    A.podglad(r['plik'], gif, detal=det, napis=napis, podpis=podpis)
+    gdzie = gif
+    kw = K.ustawienia().get('kopia_windows')
+    if kw and os.path.isdir(kw):
+        gdzie = os.path.join(kw, 'podglad_animacji.gif')
+        shutil.copyfile(gif, gdzie)
+    try:
+        from . import nagraj
+        w = nagraj.winpath(gdzie)
+        subprocess.run(['explorer.exe', w], capture_output=True, timeout=10)
+    except Exception:
+        w = gdzie
+    lt['rysunek'] = r
+    return ui.tak_nie('Podgląd: %s\n(otworzy się w Windows, jeśli się da)\n\nUżyć tej animacji?' % w)
+
+
+
+def klucz_latki(k):
+    return 'latka:' + ('lektor' if k == 'lektor_en' else k)
+
+
+def menu_latki(plan, Z):
+    lt = plan.setdefault('latki', {})
+    poz, pominiete = [], []
+    for k, o, d in LATKI:
+        oc, op = ZG.ocena(Z, klucz_latki(k))
+        if oc in ('niemozliwe', 'juz'):
+            pominiete.append('  %s %s: %s' % (ZG.ZNAK[oc], o, op))
+            lt[k] = False
+            continue
+        domysl = lt.get(k, d) if oc == 'pewne' else ZG.dozwolone(Z, plan, klucz_latki(k)) and lt.get(k, d)
+        poz.append((k, o + ('  (? niesprawdzone na %s)' % Z['wersja'] if oc == 'mozliwe' else ''), domysl))
+    if pominiete:
+        ui.info('Tych łatek na tej karcie nie będzie:\n\n' + '\n'.join(pominiete))
+    wyb = ui.wybor_wielu('Łatki (spacja zaznacza/odznacza):', poz)
+    for k, _, _ in poz:
+        lt[k] = k in wyb
+    if lt.get('lektor_en') and not lt.get('lektor'):
+        lt['lektor'] = True
+    mozl = sorted({klucz_latki(k) for k, _, _ in poz if lt.get(k) and ZG.ocena(Z, klucz_latki(k))[0] == 'mozliwe'})
+    if mozl:
+        ZG.zatwierdz(Z, plan, mozl)
+        for k, _, _ in poz:
+            if lt.get(k) and not ZG.dozwolone(Z, plan, klucz_latki(k)):
+                lt[k] = False
+    sk = [s for s in SKORKI if s[0] == 'fabryczna' or ZG.ocena(Z, 'latka:skorka')[0] == 'pewne']
+    if len(sk) > 1:
+        lt['skorka'] = ui.wybor_jednego('Skórka i język menu:', [(k, o) for k, o, _ in sk], lt.get('skorka', 'oliwka'))
+    else:
+        lt['skorka'] = 'fabryczna'
+        ui.info('Skórka zostaje bez zmian (polskie menu niedostępne): %s' % ZG.ocena(Z, 'latka:skorka')[1])
+    while True:
+        lt['animacja'] = ui.wybor_jednego('Animacja startowa:', [(k, o) for k, o, _ in ANIMACJE], lt.get('animacja', 'wiedzma'))
+        if lt['animacja'] != 'rysunek' or menu_rysunek(lt):
+            break
+    if lt['animacja'] != 'fabryczna' and ZG.ocena(Z, 'latka:animacja')[0] == 'mozliwe':
+        ZG.zatwierdz(Z, plan, ['latka:animacja'])
+        if not ZG.dozwolone(Z, plan, 'latka:animacja'):
+            lt['animacja'] = 'fabryczna'
+
+
+# ---------------------------------------------------------------- plany
+
+def migruj(plan):
+    """0.5.0 miał samoblokadę jako akcję przycisku ('zablokuj'); w trybie normalnym nie mogła
+    zadziałać (radio nie czyta karty bez hasła), od 0.5.1 to łatka obrazu B. Przycisk wraca do
+    fabrycznej funkcji, a łatka się włącza."""
+    zm = False
+    for k, a in list((plan.get('przyciski') or {}).items()):
+        if (a or {}).get('akcja') == 'zablokuj':
+            plan['przyciski'][k] = {'akcja': 'fabryczne'}
+            plan.setdefault('latki', {})['samoblokada'] = True
+            zm = True
+    if zm:
+        ui.uwaga('plan miał samoblokadę pod przyciskiem (0.5.0): przycisk wraca do fabrycznej funkcji, '
+                 'samoblokada jest teraz łatką obrazu B (tryb aktualizacji)')
+    return zm
+
+
+def plan_plik(nazwa):
+    return os.path.join(K.PLANY, K.slug(nazwa) + '.json')
+
+
+def wszystkie_plany():
+    return [K.wczytaj_json(p) for p in sorted(glob.glob(os.path.join(K.PLANY, '*.json')))]
+
+
+def podsumowanie(plan):
+    z = plan.get('zestaw')
+    out = ['Karta: %s' % plan['nazwa'],
+           'Mapa: %s' % (z if z else 'z oryginalnej karty (bez przebudowy)'), '', 'Przyciski:']
+    for k, o, _ in PRZYCISKI:
+        out.append('  %-40s %s' % (o, opis_akcji(plan.get('przyciski', {}).get(k))))
+    lt = plan.get('latki', {})
+    out += ['', 'Łatki:'] + ['  [%s] %s' % ('x' if lt.get(k) else ' ', o) for k, o, _ in LATKI]
+    out.append('  skórka: %s' % dict((k, o) for k, o, _ in SKORKI)[lt.get('skorka', 'fabryczna')])
+    out.append('  animacja: %s' % dict((k, o) for k, o, _ in ANIMACJE)[lt.get('animacja', 'fabryczna')])
+    if lt.get('animacja') == 'rysunek' and lt.get('rysunek'):
+        out.append('    rysunek: %s (detale %s)' % (os.path.basename(lt['rysunek'].get('zrodlo', '')), lt['rysunek'].get('detal')))
+    return '\n'.join(out)
+
+
+# ---------------------------------------------------------------- budowa
+
+def _zrodlo(plan):
+    z = plan.get('zestaw')
+    if not z:
+        return S.baza_ok()
+    zz = K.wczytaj_json(mapy.plik(z))
+    if not zz:
+        raise SystemExit('nie ma zestawu map "%s"' % z)
+    img = mapy.obraz(zz)
+    if not os.path.exists(img):
+        raise SystemExit('zestaw "%s" nie jest zbudowany (brak %s) - zbuduj go w menu Mapy' % (zz['nazwa'], img))
+    if os.path.getsize(img) < 1e9 or not S.mbr_ok(img):
+        raise SystemExit('obraz mapy %s jest uszkodzony albo niepełny - zbuduj zestaw jeszcze raz' % img)
+    return img
+
+
+def info_karty(img):
+    """co da się zrobić na tej karcie (stara forma, zostaje dla zgodności; kreator używa ZG.sprawdz)"""
+    zg = subprocess.run([sys.executable, K.narzedzie('ze0_consent_181.py'), 'patch', img, '--dry-run'],
+                        capture_output=True, text=True)
+    juz = zg.returncode != 0 and subprocess.run([sys.executable, K.narzedzie('ze0_consent_181.py'), 'verify', img],
+                                                 capture_output=True, text=True).returncode == 0
+    try:
+        sk = S.skorka_sha(img) == S.SKORKA_181
+    except Exception:
+        sk = False
+    return {'przyciski': S.czy_181(img), 'zgoda': zg.returncode == 0, 'zgoda_juz': juz, 'skorka': sk}
+
+
+def _ol():
+    return K.ustawienia()['osm2leaf']
+
+
+def _olt(n):
+    return os.path.join(_ol(), 'tools', n)
+
+
+def skn_put(img, skn):
+    sys.path.insert(0, os.path.join(_ol(), 'tools'))
+    import skin_recolour as R
+    cur, chain, data_off, clus = R.card_skn(img)
+    if skn.endswith('.skd'):          # różnica względem fabrycznej skórki z tej karty (bez plików Nissana w paczce)
+        sys.path.insert(0, os.path.dirname(K.narzedzie('skn_delta.py')))
+        import skn_delta
+        try:
+            new = skn_delta.naloz(cur, open(skn, 'rb').read())
+        except ValueError as e:
+            raise SystemExit('skórka: %s' % e)
+    else:
+        new = open(skn, 'rb').read()
+    if len(cur) != len(new):
+        raise SystemExit('inna skórka na karcie (%d B, a %s ma %d B)' % (len(cur), skn, len(new)))
+    R.write_back(img, new, chain, data_off, clus)
+    if R.card_skn(img)[0] != new:
+        raise SystemExit('po zapisie skórka na karcie różni się od %s' % skn)
+    print('  ✓ skórka zapisana')
+
+
+def _lektor(img, log, en):
+    w = os.path.join(K.LEAF, 'work-pl-ui')
+    os.makedirs(w, exist_ok=True)
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    for f in ('GID/SBE00000.GID', 'TTS/TBE00000.TTS', 'VR/VBE00000.AGM'):
+        K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::SPEECH/BE/' + f, os.path.join(w, os.path.basename(f))],
+              log=log, env=env, opis='odczyt %s' % os.path.basename(f))
+    venv = os.path.join(w, 'venv')
+    if not os.path.exists(os.path.join(venv, 'bin', 'piper')):
+        K.run(['uv', 'venv', '-q', venv], log=log, opis='środowisko Piper')
+        K.run(['uv', 'pip', 'install', '-q', '--python', os.path.join(venv, 'bin', 'python'), 'piper-tts'], log=log, opis='instalacja Piper (raz)')
+    model = os.path.join(w, 'pl_PL-gosia-medium.onnx')
+    base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pl/pl_PL/gosia/medium'
+    for f, u in ((model, base + '/pl_PL-gosia-medium.onnx'), (model + '.json', base + '/pl_PL-gosia-medium.onnx.json')):
+        if not os.path.exists(f):
+            K.run(['wget', '-q', '-O', f, u], log=log, opis='pobieranie głosu %s' % os.path.basename(f))
+    vp = os.path.join(venv, 'bin', 'python')
+    tsv = os.path.join(_ol(), 'skins', 'polish-ui', 'voice-pl.tsv')
+    wavs = os.path.join(w, 'wavs')
+    if not glob.glob(os.path.join(wavs, '*.wav')):
+        K.run([vp, _olt('gid_voice.py'), 'synth', '--tsv', tsv, '--model', model, '-o', wavs, '--length-scale', '0.95',
+               '--piper', os.path.join(venv, 'bin', 'piper')], log=log, opis='synteza komunikatów (raz, kilka minut)')
+    K.run([vp, _olt('gid_voice.py'), 'build', os.path.join(w, 'SBE00000.GID'), '--tsv', tsv, '--wav-dir', wavs,
+           '-o', os.path.join(w, 'SIT00000.GID'), '--rename', 'IT'], log=log, opis='pakiet komunikatów (IT)')
+    K.py(_olt('speech_swap.py'), 'rename', os.path.join(w, 'TBE00000.TTS'), '--src', 'BE', '--dst', 'IT', '-o',
+         os.path.join(w, 'TIT00000.TTS'), log=log, opis='TTS nazw ulic')
+    K.py(_olt('speech_swap.py'), 'rename', os.path.join(w, 'VBE00000.AGM'), '--src', 'BE', '--dst', 'IT', '-o',
+         os.path.join(w, 'VIT00000.AGM'), log=log, opis='rozpoznawanie mowy')
+    pliki = [('SPEECH/IT/GID/SIT00000.GID', 'SIT00000.GID'), ('SPEECH/IT/TTS/TIT00000.TTS', 'TIT00000.TTS'),
+             ('SPEECH/IT/VR/VIT00000.AGM', 'VIT00000.AGM')]
+    if en:
+        K.run([vp, _olt('gid_voice.py'), 'build', os.path.join(w, 'SBE00000.GID'), '--tsv', tsv, '--wav-dir', wavs,
+               '-o', os.path.join(w, 'SBE00000.pl.GID')], log=log, opis='pakiet komunikatów (EN)')
+        pliki.append(('SPEECH/BE/GID/SBE00000.GID', 'SBE00000.pl.GID'))
+    for dst, src in pliki:
+        K.py(_olt('imgpatch.py'), '--image', img, '--file', dst, '--from', os.path.join(w, src), '--allow-resize', log=log,
+             opis='zapis %s' % os.path.basename(dst))
+        K.py(_olt('imgpatch.py'), '--image', img, '--file', dst, '--from', os.path.join(w, src), '--verify', log=log,
+             opis='kontrola %s' % os.path.basename(dst))
+
+
+def _ikony(img, log):
+    w = os.path.join(K.KARTY, 'tmp')
+    os.makedirs(w, exist_ok=True)
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    fab, pl = os.path.join(w, 'BICON001.factory.DAT'), os.path.join(w, 'BICON001.pl.DAT')
+    K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::BICON001/BICON001.DAT', fab], log=log, env=env, opis='odczyt ikon')
+    K.py(_olt('bicon_badges.py'), 'write', fab, pl, '--list',
+         os.path.join(_ol(), 'skins', 'green-grid', 'chain-badges', 'bicon-pl.txt'), log=log, opis='nowe ikony')
+    K.py(_olt('imgpatch.py'), '--image', img, '--file', 'BICON001/BICON001.DAT', '--from', pl, log=log, opis='zapis ikon')
+    K.py(_olt('imgpatch.py'), '--image', img, '--file', 'BICON001/BICON001.DAT', '--from', pl, '--verify', log=log, opis='kontrola ikon')
+
+
+ZNACZNIK = r'''
+import sys,os,struct
+sys.path.insert(0,os.path.join(sys.argv[2],'tools'))
+import rom_png as P
+d=P.load(sys.argv[1]); P.check_copies(d)
+tab=P.pngs(d,P.COPIES[0])
+src=os.path.join(sys.argv[2],'skins','green-grid','car-leaf')
+files={int(f[:-4]):open(os.path.join(src,f),'rb').read() for f in os.listdir(src) if f.endswith('.png')}
+cars={i for i,(o,l,w,h) in enumerate(tab) if (w,h) in ((95,95),(95,56))}
+bad=[i for i,b in files.items() if i>=len(tab) or struct.unpack_from('>II',b,16)!=tab[i][2:4]]
+if bad or not cars<=set(files):
+    print('numeracja obrazków inna niż oczekiwana (%d niezgodnych, %d strzałek bez pliku)'%(len(bad),len(cars-set(files)))); sys.exit(3)
+print('numeracja zgodna: %d strzałek'%len(cars))
+'''
+
+
+def _znacznik(img, log):
+    kod, _ = K.run([sys.executable, '-c', ZNACZNIK, img, _ol()], log=log, check=False, opis='sprawdzenie numeracji')
+    if kod:
+        ui.uwaga('znacznik Leaf pominięty: obrazki strzałki na tej karcie są inne')
+        return
+    K.py(_olt('rom_png.py'), img, 'replace', os.path.join(_ol(), 'skins', 'green-grid', 'car-leaf'), '--write', log=log, opis='zapis znacznika')
+
+
+def _animacja(img, plik, log):
+    zap = os.path.join(K.DANE, 'animacja_oryginalna.001')
+    if not os.path.exists(zap):
+        K.py(_olt('opng.py'), 'card', img, '--save', zap, log=log, opis='kopia oryginalnej animacji')
+    K.py(_olt('opng.py'), 'card', img, '--write', plik, log=log, opis='zapis animacji')
+    chk = os.path.join(K.KARTY, 'tmp', 'anim_check.001')
+    os.makedirs(os.path.dirname(chk), exist_ok=True)
+    K.py(_olt('opng.py'), 'card', img, '--save', chk, log=log, opis='kontrola animacji')
+    if not filecmp.cmp(chk, plik, shallow=False):
+        raise SystemExit('animacja na karcie różni się od %s' % plik)
+
+
+def _przyciski(img, plan, log, Z):
+    przyc = {}
+    for k, v in (plan.get('przyciski') or {}).items():
+        if not v or v.get('akcja', 'fabryczne') == 'fabryczne':
+            continue
+        if ZG.dozwolone(Z, plan, 'btn:' + k) and ZG.dozwolone(Z, plan, 'akcja:' + v['akcja']):
+            przyc[k] = v
+        else:
+            ui.uwaga('%s: pominięty (%s)' % (KROTKO[k], ZG.ocena(Z, 'btn:' + k)[1]
+                     if not ZG.dozwolone(Z, plan, 'btn:' + k) else ZG.ocena(Z, 'akcja:' + v['akcja'])[1]))
+    sloty, s1, s2 = przydziel(przyc)
+    if not sloty:
+        print('wszystkie przyciski fabryczne')
+        return
+    tmp = os.path.join(K.KARTY, 'tmp')
+    os.makedirs(tmp, exist_ok=True)
+    sites = s1 + s2 + (['vrlong'] if 'wb3' in sloty else [])
+    A = Z['adresy']
+    zd, st = A.get('zdarzenia') or {}, A.get('stany') or {}
+    args = [K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--site', ','.join(sites)]
+    if s2:
+        args += ['--site2', ','.join(s2)]
+    flag = {'wb': '--dll', 'wb2': '--dll2', 'wb3': '--dll3'}
+    for slot, (akcja, par) in sloty.items():
+        args += [flag[slot], K.zasob('dll', DLL[akcja])]
+        if akcja in ('kanal', 'bateria') or akcja in PARAM_TXT:
+            txt = os.path.join(tmp, slot.upper() + '.TXT')
+            if akcja == 'kanal':
+                p = '%d,%d,0x%x' % (par, st['CWS_INFO_FAVORITE_CHANNEL_LIST_INI'], zd['SK_SCT_FAVORITE_LIST_CLICK'])
+            elif akcja == 'bateria':
+                przyc_bat = [k for k, v in przyc.items() if v.get('akcja') == 'bateria'][0]
+                p = '0x%x,0x%x' % (zd[ZG.PRZYCISK_ZDARZENIE[przyc_bat]], A['EVH_IAT'])
+            elif akcja == 'serwis':
+                p = '0x%x,0x%x' % (zd['SK_HWK_MAP_CLICK'], zd['SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK'])
+            else:
+                p = PARAM_TXT[akcja]
+            with open(txt, 'w') as f:
+                f.write(p + '\r\n')
+            args += ['--put', '%s.TXT=%s' % (slot.upper(), txt)]
+    K.py(*args, log=log, opis='łatka przycisków i programy na karcie')
+    if any(a == 'doom' for a, _ in sloty.values()):
+        _doom(img, log)
+    if any(a == 'asystent' for a, _ in sloty.values()):
+        K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], log=log, opis='łatka BT_MGR: AT+BVRA=1 (asystent)')
+        K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola łatki BT_MGR')
+    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', ','.join(sites), *(['--site2', ','.join(s2)] if s2 else []),
+         log=log, opis='kontrola przycisków')
+
+
+def _doom(img, log):
+    """\\DOOM\\doom.exe + doom1.wad (shareware 1.9) w katalogu DOOM na karcie."""
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    im = '%s@@%d' % (img, off)
+    kod, _ = K.run(['mmd', '-i', im, '::DOOM'], log=log, env=env, check=False, opis='katalog DOOM')
+    for f in ('doom.exe', 'doom1.wad'):
+        K.run(['mcopy', '-o', '-i', im, K.zasob('doom', f), '::DOOM/' + f], log=log, env=env, opis='DOOM/' + f)
+    _, out = K.run(['mdir', '-b', '-i', im, '::DOOM'], log=log, env=env, opis='kontrola katalogu DOOM')
+    out = '\n'.join(out or []).lower()
+    if 'doom1.wad' not in out or 'doom.exe' not in out:
+        raise SystemExit('DOOM: pliki nie trafiły na kartę (zobacz log)')
+
+
+ALERTY_JSON = os.path.join(K.DANE, 'alerty.json')
+
+
+def _alerty(img, log, Z):
+    """Autostart (leaf_hook --site auto) + wba.dll + wba.cfg. Po przyciskach: trampolina długiego
+    TALK (vrlong) musi trafić na fabryczny handler, a autostart zajmuje jego dalszą część."""
+    try:
+        c = json.load(open(ALERTY_JSON))
+    except FileNotFoundError:
+        raise SystemExit('alerty: brak %s (host, port, sciezka, klucz - ten sam co w HA, packages/leaf_alerty.yaml)' % ALERTY_JSON)
+    if not c.get('host') or not re.fullmatch(r'[0-9a-fA-F]{64}', c.get('klucz', '')):
+        raise SystemExit('alerty: %s - uzupełnij "host" i "klucz" (64 znaki hex)' % ALERTY_JSON)
+    tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
+    cfg = os.path.join(tmp, 'WBA.CFG')
+    with open(cfg, 'w') as f:
+        f.write('host=%s\r\nport=%d\r\nsciezka=%s\r\nklucz=%s\r\nco_ile=%d\r\nstart=%d\r\n' % (
+            c['host'], int(c.get('port', 80)), c.get('sciezka', '/api/leaf_alerty/p'), c['klucz'].lower(),
+            int(c.get('co_ile', 180)), int(c.get('start', 60))))
+    os.chmod(cfg, 0o600)
+    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--site', 'auto', '--dlla', K.zasob('dll', 'wb_alerty.dll'),
+         '--put', 'WBA.CFG=%s' % cfg, log=log, opis='autostart + wba.dll + wba.cfg (%s:%s)' % (c['host'], c.get('port', 80)))
+    os.remove(cfg)
+    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', 'auto', log=log, opis='kontrola autostartu')
+
+
+def zbuduj(plan):
+    K.katalogi()
+    migruj(plan)
+    src = _zrodlo(plan)
+    ui.naglowek('zgodność karty źródłowej z łatkami')
+    Z = ZG.sprawdz(src)
+    print(ZG.raport(Z))
+    dst = os.path.join(K.KARTY, K.slug(plan['nazwa']) + '.img')
+    log = os.path.join(K.KARTY, K.slug(plan['nazwa']) + '.log')
+    if os.path.exists(log):
+        os.remove(log)
+    lt = dict(plan.get('latki', {}))
+    for k, _, _ in LATKI:      # łatki, których nie da się (albo nie zatwierdzono) - pomijane z komunikatem
+        if lt.get(k) and not ZG.dozwolone(Z, plan, klucz_latki(k)):
+            oc, op = ZG.ocena(Z, klucz_latki(k))
+            ui.uwaga('%s: pominięta (%s)' % (dict((a, b) for a, b, _ in LATKI)[k],
+                     op if oc != 'mozliwe' else 'może działać na %s, ale nie zatwierdzono w planie' % Z['wersja']))
+            lt[k] = False
+    if not ZG.dozwolone(Z, plan, 'latka:animacja'):
+        lt['animacja'] = 'fabryczna'
+    info = {'zgoda': True, 'skorka': ZG.ocena(Z, 'latka:skorka')[0] == 'pewne'}
+    ui.naglowek('karta "%s" z %s' % (plan['nazwa'], os.path.basename(src)))
+    K.kopia_rzadka(src, dst, 'kopia robocza')
+    if lt.get('zgoda') and info['zgoda']:
+        ui.naglowek('ekran zgody')
+        K.py(K.narzedzie('ze0_consent_181.py'), 'patch', dst, '--in-place', log=log, opis='łatka')
+        K.py(K.narzedzie('ze0_consent_181.py'), 'verify', dst, log=log, opis='kontrola')
+    sk = dict((k, f) for k, _, f in SKORKI).get(lt.get('skorka', 'fabryczna'))
+    if sk and info['skorka']:
+        ui.naglowek('skórka: %s' % sk)
+        skn_put(dst, K.zasob('skorki', sk))
+    if lt.get('ikony'):
+        ui.naglowek('ikony sieci')
+        _ikony(dst, log)
+    if lt.get('stacje'):
+        ui.naglowek('stacje paliw zawsze widoczne')
+        kod, _ = K.py(_olt('landmark_kinds.py'), 'patch', dst, '--in-place', log=log, check=False, opis='łatka Navi.exe')
+        if kod:
+            ui.uwaga('stacje paliw: sygnatura nie pasuje do tej wersji Navi.exe - pominięte')
+    if lt.get('znacznik'):
+        ui.naglowek('znacznik auta: Leaf')
+        _znacznik(dst, log)
+    if lt.get('odblokowanie'):
+        if True:
+            ui.naglowek('odblokowanie karty z menu')
+            kod, _ = K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], log=log, check=False, opis='łatka Navi.exe (DSK8->DSK1, bez formatu)')
+            if kod:
+                ui.uwaga('odblokowanie z menu: bajty nie pasują do tej wersji Navi.exe - pominięte')
+            else:
+                K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola odblokowania')
+                # teksty pozycji menu i okienek: angielski zawsze, polski (slot włoski) przy polskiej skórce
+                tx = ['--tsv', K.zasob('teksty', 'odblokowanie-en.tsv'), '--slot', 'en']
+                if sk and info['skorka']:
+                    tx += ['--tsv', K.zasob('teksty', 'odblokowanie-pl-it.tsv'), '--slot', 'it']
+                kod, _ = K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(), *tx, log=log, check=False,
+                              opis='teksty menu: "Odblokuj kartę SD z mapami"')
+                if kod:
+                    ui.uwaga('odblokowanie z menu działa, ale tekst pozycji zostaje fabryczny (zobacz log)')
+                else:
+                    K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(),
+                         *[('--check' if x == '--tsv' else x) for x in tx], log=log, opis='kontrola tekstów')
+    if lt.get('lektor'):
+        ui.naglowek('polski lektor')
+        _lektor(dst, log, lt.get('lektor_en'))
+    an = dict((k, f) for k, _, f in ANIMACJE).get(lt.get('animacja', 'fabryczna'))
+    if lt.get('animacja') == 'rysunek':
+        from . import animacja as A
+        r = lt.get('rysunek') or {}
+        if not os.path.isfile(r.get('plik', '')):
+            raise SystemExit('brak rysunku do animacji (%s) - wybierz go ponownie w łatkach' % r.get('plik'))
+        ui.naglowek('animacja startowa z rysunku %s' % os.path.basename(r.get('zrodlo', r['plik'])))
+        wzor = os.path.join(K.DANE, 'animacja_oryginalna.001')
+        if not os.path.exists(wzor):
+            K.py(_olt('opng.py'), 'card', dst, '--save', wzor, log=log, opis='kopia oryginalnej animacji')
+        plik = os.path.join(K.KARTY, 'tmp', 'animacja_rysunek.001')
+        os.makedirs(os.path.dirname(plik), exist_ok=True)
+        A.zbuduj(r['plik'], wzor, plik, _olt('opng.py'), log=log, detal=r.get('detal', '0.6'),
+                 napis=r.get('napis', 'LEAF'), podpis=r.get('podpis', 'ZERO EMISSION'))
+        _animacja(dst, plik, log)
+    elif an:
+        ui.naglowek('animacja startowa: %s' % an)
+        _animacja(dst, K.zasob('animacje', an), log)
+    if plan.get('przyciski'):
+        ui.naglowek('przyciski')
+        _przyciski(dst, plan, log, Z)
+    if lt.get('alerty'):
+        ui.naglowek('alerty z Home Assistanta')
+        _alerty(dst, log, Z)
+    if lt.get('samoblokada'):
+        # ostatni krok: zmienia tylko dwa banki obrazu B (tryb aktualizacji), obraz A i mapa bez zmian
+        ui.naglowek('samoblokada karty (obraz B)')
+        K.py(K.narzedzie('card_selflock.py'), 'apply', dst, '--exe', K.zasob('exe', 'wblock.exe'), log=log,
+             opis='wblock.exe w miejscu PRGUpdate.exe (oba banki)')
+        K.py(K.narzedzie('card_selflock.py'), 'status', dst, log=log, opis='kontrola banków B')
+    if os.path.getsize(dst) != os.path.getsize(src) or not S.mbr_ok(dst):
+        raise SystemExit('obraz ma złą wielkość albo uszkodzony MBR')
+    if K.GADATLIWY:
+        print(S.opis_karty(dst))
+    kw = K.ustawienia().get('kopia_windows')
+    if kw:
+        if os.path.isdir(kw) and K.wolne_gb(kw) > 8.5:
+            ui.naglowek('kopia dla Windows: %s' % kw)
+            K.kopia_rzadka(dst, os.path.join(kw, os.path.basename(dst)), 'kopia dla Windows')
+        else:
+            ui.uwaga('nie kopiuję do %s (brak katalogu albo < 8,5 GB wolnego)' % kw)
+    plan['zbudowano'] = {'data': K.teraz(), 'obraz': dst, 'zrodlo': src}
+    K.zapisz_json(plan_plik(plan['nazwa']), plan)
+    ui.naglowek('GOTOWE: %s  (log: %s)' % (dst, log))
+    return dst
+
+
+def menu():
+    plany = wszystkie_plany()
+    poz = [('nowa', 'Nowa karta')] + [(p['nazwa'], 'Popraw / zbuduj ponownie: %s' % p['nazwa']) for p in plany]
+    try:
+        w = ui.menu('Karta: wybierz albo utwórz konfigurację', poz)
+        if w == 'nowa':
+            nazwa = ui.tekst('Nazwa karty (np. "karta5", "dla Agaty"):', 'karta')
+            plan = {'nazwa': nazwa, 'utworzono': K.teraz()}
+        else:
+            plan = next(p for p in plany if p['nazwa'] == w)
+            migruj(plan)
+        zs = [z for z in mapy.wszystkie() if os.path.exists(mapy.obraz(z))]
+        if not zs:
+            ui.info('Nie ma jeszcze zbudowanych zestawów map. Karta będzie miała mapę z oryginalnej karty.\n'
+                    '(Zestaw map zbudujesz w menu "Mapy".)')
+            plan['zestaw'] = None
+        else:
+            poz = [(z['slug'], '%s (zbudowany %s)' % (z['nazwa'], z['zbudowano']['data'] if z.get('zbudowano') else '?'))
+                   for z in zs] + [('brak', 'Mapa z oryginalnej karty (bez przebudowy)')]
+            s = ui.wybor_jednego('Zestaw map:', poz, plan.get('zestaw') or zs[0]['slug'])
+            plan['zestaw'] = None if s == 'brak' else s
+        ui.naglowek('sprawdzam kartę źródłową')
+        Z = ZG.sprawdz(_zrodlo(plan))
+        ui.info('Co da się zrobić na tej karcie:\n\n' + ZG.raport(Z))
+        menu_przyciski(plan, Z)
+        menu_latki(plan, Z)
+        K.zapisz_json(plan_plik(plan['nazwa']), plan)
+        if not ui.tak_nie(podsumowanie(plan) + '\n\nZbudować obraz?'):
+            return
+    except ui.Anulowano:
+        return
+    img = zbuduj(plan)
+    from . import nagraj
+    if ui.tak_nie('Obraz gotowy:\n%s\n\nNagrać go teraz na kartę SD?' % img, False):
+        nagraj.nagraj(img)

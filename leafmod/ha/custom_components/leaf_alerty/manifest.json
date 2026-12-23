@@ -1,0 +1,10 @@
+{
+  "domain": "leaf_alerty",
+  "name": "Leaf · alerty w nawigacji",
+  "version": "1.0.0",
+  "documentation": "https://github.com/",
+  "dependencies": ["http"],
+  "codeowners": [],
+  "iot_class": "local_polling",
+  "requirements": []
+}

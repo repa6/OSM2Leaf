@@ -1,0 +1,643 @@
+{
+ "wersja": "X210ECNI.181",
+ "okna": {
+  "vr": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45505356,
+   "dl": 16,
+   "maska": "ffffffff00ffffff00ffffffffffffff",
+   "kotwica": [
+    9,
+    "d00b4076e50b48"
+   ],
+   "skrot": "45a23e3cb664d626f5d5c991f1932b171bb62866336ffd3c9598a5cc78a382bc",
+   "odw": [
+    {
+     "at": 4,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "VR"
+     ]
+    },
+    {
+     "at": 8,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?SetVariableValue@StateContext@ScreenState@HCXFC@@QAAXHPBD@Z"
+     ]
+    }
+   ]
+  },
+  "ev": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45381328,
+   "dl": 18,
+   "maska": "ffffffff00ffffff00ffffffffffffffffff",
+   "kotwica": [
+    9,
+    "d10b4103640b480900"
+   ],
+   "skrot": "a1d498f1df012a3bd256ea0ce2324a2af3fd445590fc1ea854b05d27f8dad168",
+   "odw": [
+    {
+     "at": 4,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "EvMenu"
+     ]
+    },
+    {
+     "at": 8,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?SetVariableValue@StateContext@ScreenState@HCXFC@@QAAXHPBD@Z"
+     ]
+    }
+   ]
+  },
+  "range": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45533444,
+   "dl": 40,
+   "maska": "00ffffff00ff00ffffffffff00ffffff00ffffffffff00ffffffffff00ffffff00ffffffffffffff",
+   "kotwica": [
+    33,
+    "d30b43036401e2"
+   ],
+   "skrot": "1db6a1bb17a32a5a7a3e4b9feeddf41ad8d9df20a5ad41166d957e3ce43caa29",
+   "odw": [
+    {
+     "at": 0,
+     "rodzaj": "movw",
+     "zn": [
+      "zdarz",
+      "SK_HWK_ARRIVE_AREA_CLICK"
+     ]
+    },
+    {
+     "at": 6,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetContext@State@ScreenState@HCXFC@@SAAAVStateContext@23@XZ"
+     ]
+    },
+    {
+     "at": 12,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "false"
+     ]
+    },
+    {
+     "at": 16,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?SetVariableValue@StateContext@ScreenState@HCXFC@@QAAXHPBD@Z"
+     ]
+    },
+    {
+     "at": 22,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetContext@State@ScreenState@HCXFC@@SAAAVStateContext@23@XZ"
+     ]
+    },
+    {
+     "at": 28,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      486,
+      "HVAC_CC_ITR_AC_ON_OPE"
+     ]
+    },
+    {
+     "at": 32,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?ExecuteFunction@StateContext@ScreenState@HCXFC@@QAAXHH@Z"
+     ]
+    }
+   ]
+  },
+  "vrlong": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45505436,
+   "dl": 72,
+   "maska": "ffffffff00ff00ffffffffff00ffffffffff00ffffffffffffffffff00f0ffffffffffffffffffffffffffffffffffff00f0ffffffffffffffff00f0ffffffff0000000000000000",
+   "kotwica": [
+    30,
+    "09000b4809000e9593660b4a03640820"
+   ],
+   "skrot": "61ecebab79350ea0c043bc156b27d029da8546d443fd9bf549a8bb31d3af9524",
+   "odw": [
+    {
+     "at": 0,
+     "rodzaj": "movw",
+     "zn": [
+      "zdarz",
+      "SK_HWK_VR_LONG_PRESS"
+     ]
+    },
+    {
+     "at": 6,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetContext@State@ScreenState@HCXFC@@SAAAVStateContext@23@XZ"
+     ]
+    },
+    {
+     "at": 12,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "true"
+     ]
+    },
+    {
+     "at": 14,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      354,
+      "ETCS_CC_ITR_UNIT_SETUP_COMPLETE"
+     ]
+    },
+    {
+     "at": 18,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?CheckVariable@StateContext@ScreenState@HCXFC@@QAAHHPBD@Z"
+     ]
+    },
+    {
+     "at": 36,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      353,
+      "ETCS_CC_ITR_UNIT_NO_SETUP_ERR"
+     ]
+    },
+    {
+     "at": 56,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      351,
+      "ETCS_CC_ITR_PASS_GATE_NOT_CARD_ERR"
+     ]
+    }
+   ]
+  },
+  "cave1": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45391020,
+   "dl": 380,
+   "maska": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000ffffffff",
+   "kotwica": [
+    0,
+    "862f962fa62f224ff07f20d80b480900"
+   ],
+   "skrot": "570be7e2c07249f3b4baab0174ab6221ae43b9d08e6cd659cf42426047ad8d44",
+   "odw": [
+    {
+     "at": 10,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetContext@State@ScreenState@HCXFC@@SAAAVStateContext@23@XZ"
+     ]
+    },
+    {
+     "at": 16,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "true"
+     ]
+    },
+    {
+     "at": 20,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?CheckVariable@StateContext@ScreenState@HCXFC@@QAAHHPBD@Z"
+     ]
+    },
+    {
+     "at": 36,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?CheckVariable@StateContext@ScreenState@HCXFC@@QAAHHPBD@Z"
+     ]
+    },
+    {
+     "at": 54,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      322,
+      "ETCS_CC_FNR_REQUEST_ALL_USE_HISTORY_START_COMPLETE"
+     ]
+    },
+    {
+     "at": 58,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?EraseDialog@StateContext@ScreenState@HCXFC@@QAAXHW4LockParam@123@@Z"
+     ]
+    },
+    {
+     "at": 68,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      3787,
+      "TIMEOUT_IMP_ETC_CARD_EJECT"
+     ]
+    },
+    {
+     "at": 70,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?KillEventTimer@StateContext@ScreenState@HCXFC@@QAAXH@Z"
+     ]
+    },
+    {
+     "at": 84,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?DrawDialog@StateContext@ScreenState@HCXFC@@QAAHHW4LockParam@123@@Z"
+     ]
+    },
+    {
+     "at": 98,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "6000"
+     ]
+    },
+    {
+     "at": 102,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetTimerInterval@StateContext@ScreenState@HCXFC@@QBA?BHPBD@Z"
+     ]
+    },
+    {
+     "at": 112,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?SetEventTimer@StateContext@ScreenState@HCXFC@@QAAXHH@Z"
+     ]
+    },
+    {
+     "at": 202,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??0DelayEvent@ScreenState@HCXFC@@QAA@AAVDelayParam@12@@Z"
+     ]
+    },
+    {
+     "at": 210,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 214,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??0DelayParam@ScreenState@HCXFC@@QAA@XZ"
+     ]
+    },
+    {
+     "at": 248,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??1DelayEvent@ScreenState@HCXFC@@UAA@XZ"
+     ]
+    },
+    {
+     "at": 306,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 310,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??1DelayParam@ScreenState@HCXFC@@UAA@XZ"
+     ]
+    },
+    {
+     "at": 318,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??1DelayEvent@ScreenState@HCXFC@@UAA@XZ"
+     ]
+    },
+    {
+     "at": 348,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!??1DelayEvent@ScreenState@HCXFC@@UAA@XZ"
+     ]
+    }
+   ]
+  },
+  "cave2": {
+   "modul": "ScreenStateCC.dll",
+   "va181": 45391400,
+   "dl": 164,
+   "maska": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffff0000000000000000000000000000000000000000000000000000000000000000ffffffffffffffff",
+   "kotwica": [
+    0,
+    "862f962fa62f224ff07f1cd80b480900"
+   ],
+   "skrot": "3eaa96ce604cb18c5ab8f52f02b919462e54fb92cf7be306a5ce9ff92fa58882",
+   "odw": [
+    {
+     "at": 10,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetContext@State@ScreenState@HCXFC@@SAAAVStateContext@23@XZ"
+     ]
+    },
+    {
+     "at": 16,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "true"
+     ]
+    },
+    {
+     "at": 20,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?CheckVariable@StateContext@ScreenState@HCXFC@@QAAHHPBD@Z"
+     ]
+    },
+    {
+     "at": 36,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?CheckVariable@StateContext@ScreenState@HCXFC@@QAAHHPBD@Z"
+     ]
+    },
+    {
+     "at": 54,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      3789,
+      "TIMEOUT_IMP_ETC_CARD_INSERT_ON_USE"
+     ]
+    },
+    {
+     "at": 56,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?KillEventTimer@StateContext@ScreenState@HCXFC@@QAAXH@Z"
+     ]
+    },
+    {
+     "at": 70,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?DrawDialog@StateContext@ScreenState@HCXFC@@QAAHHW4LockParam@123@@Z"
+     ]
+    },
+    {
+     "at": 84,
+     "rodzaj": "movl",
+     "zn": [
+      "str",
+      "6000"
+     ]
+    },
+    {
+     "at": 86,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?GetTimerInterval@StateContext@ScreenState@HCXFC@@QBA?BHPBD@Z"
+     ]
+    },
+    {
+     "at": 100,
+     "rodzaj": "movl",
+     "zn": [
+      "stub",
+      "screenstate.dll!?SetEventTimer@StateContext@ScreenState@HCXFC@@QAAXHH@Z"
+     ]
+    }
+   ]
+  },
+  "bvra": {
+   "modul": "BT_MGR.dll",
+   "va181": 57121380,
+   "dl": 60,
+   "maska": "ffffffffffffffffffffffffffffffff00ffffff00ffffff00ffffff00ffffffffffffffffffffffffffffffffffffffffffffffffffffff00f0ffff",
+   "kotwica": [
+    29,
+    "8b1e4f2be012c043e013c049e014c04e"
+   ],
+   "skrot": "6ee610e44ba2e882b976a354e262ad1f3a24908658a7e967dd855db9b3b313e0",
+   "odw": []
+  },
+  "unl_chk": {
+   "modul": "Navi.exe",
+   "va181": 4977070,
+   "dl": 32,
+   "maska": "ffffffffffffffff00ff00f0ffff00ffffffffffffff00ffffffffff00ffffff",
+   "kotwica": [
+    0,
+    "0b438c680820028b"
+   ],
+   "skrot": "451909093749213f5537056d8731d2d497ac2a22df0da56b2770e70be8610734",
+   "odw": [
+    {
+     "at": 8,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      4798,
+      null
+     ]
+    },
+    {
+     "at": 14,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 28,
+     "rodzaj": "movw",
+     "zn": [
+      "w16",
+      4798,
+      null
+     ]
+    }
+   ]
+  },
+  "unl_tst": {
+   "modul": "Navi.exe",
+   "va181": 5102922,
+   "dl": 32,
+   "maska": "ffff00f0ffffffffffffffff00ffffffffffffff00f0ffff00ff00ffffffffff",
+   "kotwica": [
+    4,
+    "5300862f224ff07f"
+   ],
+   "skrot": "e473167a92ade05cdd4282721e3b54a139f435a8eaeca4482c84769aad331671",
+   "odw": [
+    {
+     "at": 12,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 24,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 26,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    }
+   ]
+  },
+  "unl_fmt": {
+   "modul": "Navi.exe",
+   "va181": 5102942,
+   "dl": 58,
+   "maska": "00f0ffff00ff00ffffffffffffffffff00ffffffffffffffffff00ff00ffffffffffffffffff00ffffffffffffffffff00ffffffffffffffffff",
+   "kotwica": [
+    7,
+    "d30b4322640820f789"
+   ],
+   "skrot": "2bd1d9453ab374bf8da995e472a9057731726a41233fb68b9836dda19fa31be8",
+   "odw": [
+    {
+     "at": 4,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 6,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 16,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 26,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 28,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 38,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    },
+    {
+     "at": 48,
+     "rodzaj": "movl",
+     "zn": [
+      "wsk",
+      null
+     ]
+    }
+   ]
+  },
+  "unl_dsk": {
+   "modul": "Navi.exe",
+   "va181": 1895512,
+   "dl": 12,
+   "maska": "ffffffffffffffffffffffff",
+   "kotwica": [
+    0,
+    "440053004b0038003a000000"
+   ],
+   "skrot": "f02382028dbab69f28b73ec711c3bd54d40615776df3127f80cb3a18cd6ec569",
+   "odw": []
+  }
+ }
+}

@@ -1,0 +1,496 @@
+/* leafspy.c (wb2.dll) - mini LeafSpy na ekranie nawigacji QY7 (X210ECNI.181), szkielet.
+ *
+ * Niebieski przycisk (SK_HWK_ARRIVE_AREA_CLICK) ładuje DLL; pierwsze załadowanie startuje program,
+ * który zostaje w pamięci, i od razu pokazuje ekran. Kolejne naciśnięcia przełączają ekran (przez
+ * podsłuch StateContext::EventHandler w ScreenStateCC, slot IAT 0x01cd81e4).
+ *
+ * Dane: tabela "ostatnia ramka każdego ID" w Vehicle.exe (VcanLIB), rekordy co 0x5c bajtów
+ * {u32 id, u32 valid, u8 data[8], ...}; adres znajdowany skanowaniem RAM w trybie jądra.
+ * Rejestrator: co sekundę zmienione rekordy do \SystemSD\WB_CAN.TXT (jak wb_canlog.dll).
+ * Ekran: własna płaszczyzna P8 (RGB565 800x480, dwa bufory), na wierzchu (DPPR), przywracana
+ * po zamknięciu. P2..P7 nietknięte.
+ */
+#include "ce.h"
+#include "fonts.h"
+IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(OutputDebugStringW); IMPORT(SetKMode);
+IMPORT(GetTickCount); IMPORT(GlobalMemoryStatus); IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(SetFilePointer);
+IMPORT(GetLocalTime); IMPORT(AllocPhysMem); IMPORT(VirtualProtect); IMPORT(LoadLibraryW); IMPORT(GetProcAddressW);
+IMPORT(ReadFile); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingleObject); IMPORT(CeSetThreadPriority);
+
+#include "selfcfg.h"
+
+/* ---------------- stałe ---------------- */
+#define W 800
+#define H 480
+#define DU 0xfff80000u
+#define R(o) (*(volatile u32 *)(DU + (o)))
+#define DPPR 0x18
+#define PL(n, o) R((n) * 0x100 + (o))
+static u32 MYPL = 5;                 /* w aucie widoczna jest tylko P5 (P6..P8 nie trafiają na ekran) */
+#define NSAVE 40
+static volatile u32 *IAT_EVENTHANDLER = (volatile u32 *)0x01cd81e4;   /* .181; inna wersja: 2. liczba w wbN.txt */
+static u32 EV_RANGE = 0x086a;   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
+#define RAM_LO 0x08000000u
+#define STRIDE 0x5c
+#define NREC 18
+#define GID_WH 80
+#define GID_RESERVE 5            /* żółw ~5 GID: poniżej tego auto nie pojedzie */
+#define GID_LBW 49
+#define GID_VLBW 24
+#define GID_NEW 281              /* 24 kWh, nowa bateria */
+
+/* kolory RGB565 */
+#define C_BLACK 0x0000
+#define C_WHITE 0xffff
+#define C_TEXT  0xe73c           /* #E8E8E8 */
+#define C_GREY  0x9d14           /* #9AA0A6 */
+#define C_DIM   0x8c92           /* #8A9096 */
+#define C_LINE  0x2945           /* #2A2A2A */
+#define C_BOX   0x18c3           /* #1A1A1A */
+#define C_BORD  0x39c7           /* #3A3A3A */
+#define C_CYAN  0x065f           /* #00C8FF */
+#define C_GREEN 0x068d           /* #00D26A */
+#define C_AMBER 0xfd80           /* #FFB000 */
+#define C_RED   0xf9c6           /* #FF3B30 */
+#define C_RED2  0xfb4c           /* #FF6B60 */
+
+/* ---------------- stan ---------------- */
+static void *g_hinst;
+static u32 g_started, g_tab, g_ramhi = 0x10000000u;
+static volatile u32 g_want, g_visible, g_ready, g_lastacc, g_ev, g_front, g_nshow, g_nhide;
+#define KEYLOG 16
+static volatile u32 g_keyt[KEYLOG], g_keyacc[KEYLOG], g_keyw;   /* naciśnięcia do logu (zapisuje worker) */
+static u32 orig_evh, g_tdraw;
+static u32 rec[NREC][4];         /* id, valid, d0..3, d4..7 */
+
+struct vals {
+    int ok5b3, ok510, ok260, ok5c5;
+    int gids, soh, bars, temp10;           /* temp °C*10 */
+    int klima100, klima_on, out10;
+    int avail, regen, motor_raw;
+    int odo;
+};
+static struct vals V;
+static int trip_gid0 = -1, trip_odo0 = -1;
+/* moc z 0x260 bajty 2-3: P[kW] ~ ((raw >> 4) - 400) * 0.162. Kalibracja wstępna z jazdy 21.12:
+ * 400 (0x1900) na postoju, maks. 925 = ~85 kW (Leaf ZE0: 80 kW), całka zgodna ze spadkiem 15 GID. */
+#define P_ZERO 400
+#define P_MW_PER_UNIT 162                /* W na jednostkę (0,162 kW) */
+static u32 e_pos_ws, e_neg_ws;          /* energia w W*s (32 bity: bez 64-bitowego dzielenia z libgcc) */
+static int e_pos_rem, e_neg_rem;         /* reszta w W*ms */
+static u32 p_last_t;
+
+/* ---------------- drobne ---------------- */
+static int whex(char *d, u32 v, int n) { const char *h = "0123456789abcdef"; for (int i = 0; i < n; i++) d[i] = h[(v >> (4 * (n - 1 - i))) & 15]; return n; }
+static int wdec(char *d, int v) { char t[12]; int n = 0, neg = v < 0; if (neg) v = -v; do { t[n++] = '0' + v % 10; v /= 10; } while (v); int k = 0; if (neg) d[k++] = '-'; for (int i = 0; i < n; i++) d[k++] = t[n - 1 - i]; return k; }
+static int scpy(char *d, const char *s) { int n = 0; while (s[n]) { d[n] = s[n]; n++; } return n; }
+/* liczba z 1 lub 2 miejscami po przecinku: v = wartość * 10^dec */
+static int wfix(char *d, int v, int dec)
+{
+    int n = 0; if (v < 0) { d[n++] = '-'; v = -v; }
+    int p = dec == 2 ? 100 : 10;
+    n += wdec(d + n, v / p); d[n++] = ',';
+    int f = v % p; if (dec == 2 && f < 10) d[n++] = '0';
+    n += wdec(d + n, f); return n;
+}
+
+/* ---------------- log ---------------- */
+static char lb[8192]; static int ll;
+static void lflush(void)
+{
+    if (!ll) return;
+    u32 f = CE(CreateFileW, U(L"\\SystemSD\\WB_CAN.TXT"), 0x40000000, 1, 0, 4, 0x80, 0);
+    if (f != 0xFFFFFFFF) { u32 wr; CE(SetFilePointer, f, 0, 0, 2); CE(WriteFile, f, U(lb), ll, U(&wr), 0); CE(CloseHandle, f); }
+    ll = 0;
+}
+static void line(const char *s, int n)
+{
+    if (ll + n + 2 > (int)sizeof(lb)) lflush();
+    for (int i = 0; i < n; i++) lb[ll++] = s[i];
+    lb[ll++] = '\r'; lb[ll++] = '\n';
+    WCHAR w[100]; int k = 0; for (; k < n && k < 96; k++) w[k] = (unsigned char)s[k]; w[k++] = '\r'; w[k++] = '\n'; w[k] = 0;
+    CE(OutputDebugStringW, U(w));
+}
+
+/* ---------------- dane ---------------- */
+static u32 rd32(u32 phys) { return *(volatile u32 *)(0xa0000000u | phys); }
+static u32 find_table(void)
+{
+    for (u32 p = RAM_LO; p < g_ramhi - 0x800; p += 4) {
+        if (*(volatile u32 *)(0x80000000u | p) != 0x260) continue;
+        if (rd32(p + STRIDE) == 0x280 && rd32(p + 2 * STRIDE) == 0x2de && rd32(p + 5 * STRIDE) == 0x50d
+            && rd32(p + 10 * STRIDE) == 0x5c5) return p - STRIDE;
+    }
+    return 0;
+}
+static const unsigned char *recdata(u32 id)
+{
+    for (int r = 0; r < NREC; r++) if (rec[r][0] == id && rec[r][1]) return (const unsigned char *)&rec[r][2];
+    return 0;
+}
+static void read_table(u32 now, u32 t0, int full)
+{
+    char b[96]; int n;
+    for (int r = 0; r < NREC; r++) {
+        u32 a = g_tab + r * STRIDE;
+        u32 id = rd32(a), v = rd32(a + 4), d0 = rd32(a + 8), d1 = rd32(a + 12);
+        int ch = full || rec[r][1] != v || rec[r][2] != d0 || rec[r][3] != d1;
+        rec[r][0] = id; rec[r][1] = v; rec[r][2] = d0; rec[r][3] = d1;
+        if (!ch) continue;
+        n = wdec(b, now - t0); b[n++] = ' '; n += whex(b + n, id, 3); b[n++] = ' '; n += wdec(b + n, v); b[n++] = ' ';
+        const unsigned char *db = (const unsigned char *)&rec[r][2];
+        for (int i = 0; i < 8; i++) n += whex(b + n, db[i], 2);
+        line(b, n);
+    }
+    const unsigned char *d;
+    if ((d = recdata(0x5b3))) { V.ok5b3 = 1; V.temp10 = d[0] * 25 / 10; V.soh = d[1] >> 1; V.gids = ((d[4] & 1) << 8) | d[5]; V.bars = (d[6] >> 3) & 0x1f; }
+    if ((d = recdata(0x510))) { V.ok510 = 1; V.klima100 = ((d[3] >> 1) & 0x3f) * 25; V.klima_on = (d[3] >> 7) & 1; V.out10 = d[7] * 5 - 400; }
+    if ((d = recdata(0x260))) { V.ok260 = 1; V.avail = d[0]; V.regen = d[1]; V.motor_raw = (d[2] << 8) | d[3]; }
+    if ((d = recdata(0x5c5))) { V.ok5c5 = 1; V.odo = (d[1] << 16) | (d[2] << 8) | d[3]; }
+    if (V.ok5b3 && trip_gid0 < 0) trip_gid0 = V.gids;
+    if (V.ok5c5 && trip_odo0 < 0) trip_odo0 = V.odo;
+}
+
+/* ---------------- rysowanie ---------------- */
+static volatile u16 *fb;          /* bufor, w który rysujemy (P2, bez cache) */
+static u32 fbphys[2], cur;
+static void fill(int x, int y, int w, int h, u16 c)
+{
+    if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x; if (y + h > H) h = H - y;
+    for (int j = y; j < y + h; j++) { volatile u16 *p = fb + j * W + x; for (int i = 0; i < w; i++) p[i] = c; }
+}
+static void frame(int x, int y, int w, int h, int t, u16 c)
+{ fill(x, y, w, t, c); fill(x, y + h - t, w, t, c); fill(x, y, t, h, c); fill(x + w - t, y, t, h, c); }
+static u16 blend(u16 bg, u16 fg, int a)  /* a: 0..15 */
+{
+    int rb = (bg >> 11) & 31, gb = (bg >> 5) & 63, bb = bg & 31;
+    int rf = (fg >> 11) & 31, gf = (fg >> 5) & 63, bf = fg & 31;
+    int r = (rb * (15 - a) + rf * a) / 15, g = (gb * (15 - a) + gf * a) / 15, b = (bb * (15 - a) + bf * a) / 15;
+    return (r << 11) | (g << 5) | b;
+}
+static const glyph_t *findg(const font_t *f, int cp)
+{
+    int lo = 0, hi = f->n - 1;
+    while (lo <= hi) { int m = (lo + hi) / 2; if (f->g[m].cp == cp) return &f->g[m]; if (f->g[m].cp < cp) lo = m + 1; else hi = m - 1; }
+    return 0;
+}
+static int utf8(const char **s)
+{
+    const unsigned char *p = (const unsigned char *)*s; int c = *p++;
+    if (c >= 0xe0) { c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
+    else if (c >= 0xc0) { c = ((c & 31) << 6) | (p[0] & 63); p += 1; }
+    *s = (const char *)p; return c;
+}
+/* tekst od (x,y) = lewy górny róg linii; zwraca x za tekstem */
+static int text(const font_t *f, int x, int y, const char *s, u16 fg, u16 bg)
+{
+    while (*s) {
+        int cp = utf8(&s);
+        const glyph_t *g = findg(f, cp);
+        if (!g) { g = findg(f, '?'); if (!g) continue; }
+        const unsigned char *d = f->data + g->off;
+        int k = 0;
+        for (int j = 0; j < g->h; j++) {
+            int yy = y + g->yo + j;
+            for (int i = 0; i < g->w; i++, k++) {
+                int a = (d[k >> 1] >> ((k & 1) * 4)) & 15;
+                int xx = x + g->xo + i;
+                if (!a || xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+                fb[yy * W + xx] = a == 15 ? fg : blend(bg, fg, a);
+            }
+        }
+        x += g->adv;
+    }
+    return x;
+}
+static int twidth(const font_t *f, const char *s)
+{ int w = 0; while (*s) { const glyph_t *g = findg(f, utf8(&s)); if (g) w += g->adv; } return w; }
+
+static void tile(int x, int y, int w, int h, const char *label, const char *val, const char *unit, u16 vc)
+{
+    frame(x, y, w, h, 2, C_LINE);
+    text(&f13, x + 10, y + 8, label, C_GREY, C_BLACK);
+    int e = text(&f26m, x + 10, y + 26, val, vc, C_BLACK);
+    if (unit) text(&f15, e + 6, y + 36, unit, C_GREY, C_BLACK);
+}
+
+static void render(void)
+{
+    char b[64], c[64]; int n;
+    fill(0, 0, W, H, C_BLACK);
+    /* nagłówek */
+    text(&f22b, 18, 14, "BATERIA", C_CYAN, C_BLACK);
+    {
+        char s1[16], s2[16], s3[16]; int n1, n2, n3;
+        n1 = wdec(s1, V.soh); s1[n1++] = '%'; s1[n1] = 0;
+        n2 = wdec(s2, V.bars); n2 += scpy(s2 + n2, "/12"); s2[n2] = 0;
+        n3 = wfix(s3, V.out10, 1); n3 += scpy(s3 + n3, "°C"); s3[n3] = 0;
+        const char *a1 = V.ok5b3 ? s1 : "—", *a2 = V.ok5b3 ? s2 : "—", *a3 = V.ok510 ? s3 : "—";
+        int tw = twidth(&f20m, "SOH ") + twidth(&f20m, a1) + 18 + twidth(&f20m, "PASKI ") + twidth(&f20m, a2) + 18
+               + twidth(&f20m, "ZEWN ") + twidth(&f20m, a3);
+        int x = W - 18 - tw;
+        x = text(&f20m, x, 16, "SOH ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a1, C_TEXT, C_BLACK) + 18;
+        x = text(&f20m, x, 16, "PASKI ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a2, C_TEXT, C_BLACK) + 18;
+        x = text(&f20m, x, 16, "ZEWN ", C_GREY, C_BLACK); text(&f20m, x, 16, a3, C_TEXT, C_BLACK);
+    }
+    int x;
+    fill(18, 50, W - 36, 2, C_LINE);
+
+    /* SoC, GID, kWh */
+    int maxg = V.soh ? GID_NEW * V.soh / 100 : GID_NEW;
+    int use = V.gids - GID_RESERVE; if (use < 0) use = 0;
+    int usemax = maxg - GID_RESERVE; if (usemax < 1) usemax = 1;
+    int soc = use * 100 / usemax; if (soc > 100) soc = 100;
+    text(&f15, 30, 100, "SoC ≈", C_GREY, C_BLACK);
+    n = wdec(b, soc); b[n] = 0;
+    x = text(&f100, 84, 52, V.ok5b3 ? b : "--", C_WHITE, C_BLACK);
+    text(&f48m, x + 6, 92, "%", C_WHITE, C_BLACK);
+    n = wdec(b, use); b[n] = 0; x = text(&f30m, 30, 168, b, C_TEXT, C_BLACK);
+    x = text(&f15, x + 6, 182, "GID", C_GREY, C_BLACK) + 26;
+    n = wfix(b, use * GID_WH / 10, 2); b[n] = 0; x = text(&f30m, x, 168, b, C_TEXT, C_BLACK);
+    text(&f15, x + 6, 182, "kWh", C_GREY, C_BLACK);
+
+    /* pasek z progami (skala: GID użytkowe 0..usemax) */
+    int bx = 30, by = 220, bw = 476, bh = 34;
+    fill(bx, by, bw, bh, C_BOX); frame(bx, by, bw, bh, 2, C_BORD);
+    fill(bx + 2, by + 2, (bw - 4) * use / usemax, bh - 4, C_GREEN);
+    int xl = bx + bw * (GID_LBW - GID_RESERVE) / usemax, xv = bx + bw * (GID_VLBW - GID_RESERVE) / usemax;
+    fill(xl, by - 6, 3, bh + 12, C_AMBER); fill(xv, by - 6, 3, bh + 12, C_RED);
+    text(&f13, bx, by + bh + 6, "0", C_GREY, C_BLACK);
+    text(&f13, xv - 14, by + bh + 6, "VLBW", C_RED2, C_BLACK);
+    text(&f13, xl - 10, by + bh + 6, "LBW", C_AMBER, C_BLACK);
+    n = wdec(b, usemax); b[n] = 0; text(&f13, bx + bw - twidth(&f13, b), by + bh + 6, b, C_GREY, C_BLACK);
+
+    /* do LBW / VLBW (km z bieżącej jazdy, inaczej 6 km/kWh) */
+    int km = (V.ok5c5 && trip_odo0 >= 0) ? V.odo - trip_odo0 : 0;
+    int used_wh = (trip_gid0 >= 0) ? (trip_gid0 - V.gids) * GID_WH : 0;
+    int eff100 = (km >= 2 && used_wh > 0) ? km * 100000 / used_wh : 600;   /* km/kWh * 100 */
+    for (int k = 0; k < 2; k++) {
+        int thr = k ? GID_VLBW : GID_LBW, dg = V.gids - thr; if (dg < 0) dg = 0;
+        int y = 300 + k * 30;
+        x = text(&f20m, 30, y, k ? "do VLBW " : "do LBW  ", k ? C_RED2 : C_AMBER, C_BLACK);
+        n = wdec(b, dg); n += scpy(b + n, " GID · "); n += wfix(b + n, dg * GID_WH / 10, 2); n += scpy(b + n, " kWh · "); b[n] = 0;
+        x = text(&f20m, x, y, b, C_TEXT, C_BLACK);
+        n = wdec(c, dg * GID_WH * eff100 / 100000); n += scpy(c + n, " km"); c[n] = 0;
+        text(&f26m, x, y - 4, c, C_WHITE, C_BLACK);
+    }
+
+    /* od startu */
+    fill(30, 366, 476, 2, C_LINE);
+    text(&f13, 30, 374, "OD STARTU AUTA", C_GREY, C_BLACK);
+    int pos_wh10 = (int)(e_pos_ws / 36000), neg_wh10 = (int)(e_neg_ws / 36000);   /* W*s -> 0,01 kWh */
+    n = wfix(b, pos_wh10, 2); b[n] = 0; text(&f20m, 30, 394, b, C_TEXT, C_BLACK); text(&f13, 30, 420, "kWh napęd", C_GREY, C_BLACK);
+    n = wfix(b, neg_wh10, 2); b[n] = 0; text(&f20m, 160, 394, b, C_GREEN, C_BLACK); text(&f13, 160, 420, "kWh odzysk", C_GREY, C_BLACK);
+    n = wdec(b, km); b[n] = 0; text(&f20m, 260, 394, b, C_TEXT, C_BLACK); text(&f13, 260, 420, "km", C_GREY, C_BLACK);
+    n = wfix(b, eff100 / 10, 1); b[n] = 0; text(&f20m, 360, 394, b, (km >= 2 && used_wh > 0) ? C_TEXT : C_DIM, C_BLACK); text(&f13, 360, 420, "km/kWh", C_GREY, C_BLACK);
+
+    /* kafelki z prawej */
+    int tx = 512, tw = 270;
+    frame(tx, 66, tw, 74, 2, C_LINE);
+    text(&f13, tx + 10, 74, "OGRZEWANIE / KLIMA", C_GREY, C_BLACK);
+    n = wfix(b, V.klima100, 2); b[n] = 0; x = text(&f30m, tx + 10, 94, V.ok510 ? b : "—", C_TEXT, C_BLACK);
+    x = text(&f15, x + 6, 106, "kW", C_GREY, C_BLACK);
+    if (V.klima_on) text(&f15, x + 10, 106, "WŁ.", C_AMBER, C_BLACK);
+    n = wfix(b, V.temp10, 1); n += scpy(b + n, "°"); b[n] = 0;
+    tile(tx, 150, 130, 70, "PAKIET", V.ok5b3 ? b : "—", 0, C_TEXT);
+    tile(tx + 140, 150, 130, 70, "AUX", "—", 0, C_DIM);
+    n = wdec(b, V.avail); b[n] = 0; tile(tx, 230, 130, 70, "MOC DOST.", V.ok260 ? b : "—", "kW", C_TEXT);
+    n = wdec(c, V.regen); c[n] = 0; tile(tx + 140, 230, 130, 70, "REKUP.", V.ok260 ? c : "—", "kW", C_TEXT);
+    /* surowa moc (do kalibracji) */
+    n = scpy(b, "0x260 "); n += whex(b + n, V.motor_raw, 4); b[n] = 0; text(&f13, tx + 10, 312, b, C_DIM, C_BLACK);
+
+    text(&f13, 18, 452, "CAR-CAN przez nawigację · odśw. 1 s", C_DIM, C_BLACK);
+    const char *ft = g_tab ? "niebieski przycisk: zamknij" : "BRAK TABELI CAN";
+    text(&f13, W - 18 - twidth(&f13, ft), 452, ft, g_tab ? C_DIM : C_RED2, C_BLACK);
+}
+
+/* ---------------- płaszczyzna ---------------- */
+static u32 s8[NSAVE], sdppr, sdptsr;
+static volatile u32 mydppr, navdppr;    /* navdppr: ostatni układ nawigacji (bez naszej płaszczyzny) */
+static volatile u32 fix_dppr, fix_pl, fix_reg;
+#define NFOR 8
+static volatile u32 g_for[NFOR][2], g_forw;   /* próbki obcych zapisów: (co, wartość) */
+#define DPTSR 0x11004                   /* bit n-1 = 1: płaszczyzna n idzie do drugiego toru (DS2), nie na nasz ekran */
+#define MYNIB (0x8 | (MYPL - 1))
+static u32 strip_me(u32 v)              /* usuń nasz kubełek z DPPR, zachowaj kolejność reszty */
+{
+    u32 o = 0; int k = 0;
+    for (int i = 0; i < 8; i++) { u32 nb = (v >> (i * 4)) & 0xf; if (nb == MYNIB) continue; o |= nb << (k * 4); k++; }
+    return o;
+}
+static u32 with_me(u32 nav) { return (strip_me(nav) << 4) | MYNIB; }
+static void sample(u32 what, u32 val) { if (!g_visible) return; u32 i = g_forw; if (i < NFOR) { g_for[i][0] = what; g_for[i][1] = val; g_forw = i + 1; } }
+static void plane_regs(u32 dsa)         /* wpisz tylko to, co się różni; PnMR na końcu, bez gaszenia */
+{
+    static const u16 off[] = { 0x04, 0x10, 0x14, 0x18, 0x1c, 0x30, 0x34, 0x08, 0x90 };
+    const u32 val[] = { W, W, H, 0, 0, 0, 0, 0xff, 0 };
+    for (int i = 0; i < 9; i++) if (PL(MYPL, off[i]) != val[i]) { sample(0x500 | off[i], PL(MYPL, off[i])); PL(MYPL, off[i]) = val[i]; fix_reg++; }
+    if (PL(MYPL, 0x20) != fbphys[0] && PL(MYPL, 0x20) != fbphys[1]) { sample(0x520, PL(MYPL, 0x20)); PL(MYPL, 0x20) = dsa; fix_reg++; }
+    if (PL(MYPL, 0x00) != 0x4001) { sample(0x500, PL(MYPL, 0x00)); PL(MYPL, 0x00) = 0x4001; fix_reg++; }
+}
+static void plane_show(void)
+{
+    for (int i = 0; i < NSAVE; i++) s8[i] = PL(MYPL, i * 4);
+    sdppr = R(DPPR); navdppr = strip_me(sdppr);
+    sdptsr = R(DPTSR);
+    PL(MYPL, 0x20) = g_front;
+    plane_regs(g_front);
+    R(DPTSR) = sdptsr & ~(1u << (MYPL - 1));
+    mydppr = with_me(navdppr);
+    R(DPPR) = mydppr;
+}
+static void plane_hide(void)
+{
+    R(DPPR) = navdppr;                   /* aktualny układ nawigacji, nie ten sprzed otwarcia */
+    R(DPTSR) = sdptsr;
+    for (int i = NSAVE - 1; i >= 0; i--) PL(MYPL, i * 4) = s8[i];
+}
+static u32 keeper(void *arg)                 /* pilnuje, żeby nasza płaszczyzna była na wierzchu */
+{
+    CE(SetKMode, 1);                         /* tryb jądra jest per wątek: bez tego dostęp do DU = wyjątek */
+    for (;;) {
+        if (g_want != g_visible) {               /* pokaż/ukryj tutaj: wysoki priorytet, bez wyścigu z rysowaniem */
+            if (g_want) { plane_show(); g_visible = 1; g_nshow++; }
+            else { g_visible = 0; plane_hide(); g_nhide++; }
+        }
+        if (g_visible) {
+            u32 d = R(DPPR);
+            if (d != mydppr) {
+                /* nawigacja robi odczyt-zmiana-zapis wybranych poziomów (zwykle najwyższego = jej P1):
+                 * przenieś tylko zmienione pozycje do JEJ układu (przesuniętego o jeden poziom pod nami) */
+                sample(0x18, d);
+                u32 mask = 0;
+                for (int i = 0; i < 8; i++) if (((d ^ mydppr) >> (i * 4)) & 0xf) mask |= 0xfu << (i * 4);
+                navdppr = (navdppr & ~mask) | (d & mask);
+                mydppr = with_me(navdppr); R(DPPR) = mydppr; fix_dppr++;
+            }
+            if (R(DPTSR) & (1u << (MYPL - 1))) { sample(0x11004, R(DPTSR)); R(DPTSR) &= ~(1u << (MYPL - 1)); }
+            u32 c = fix_reg;
+            if (PL(MYPL, 0x20) != g_front) PL(MYPL, 0x20) = g_front;   /* przełączenie bufora */
+            plane_regs(g_front);
+            if (fix_reg != c) fix_pl++;
+        }
+        CE(Sleep, 1);
+    }
+    return 0;
+}
+
+/* ---------------- przycisk ---------------- */
+static void hook_evh(u32 ctx, u32 id)
+{
+    if (id == EV_RANGE) {
+        u32 t = CE0(GetTickCount);
+        u32 acc = (t - g_lastacc > 400);         /* odbicia liczone od ostatniego PRZYJĘTEGO naciśnięcia */
+        if (acc) { g_lastacc = t; if (g_ready) g_want ^= 1; if (g_ev) CE(EventModify, g_ev, 3); }   /* SetEvent: obudź worker od razu */
+        u32 w = g_keyw; { g_keyt[w % KEYLOG] = t; g_keyacc[w % KEYLOG] = acc; g_keyw = w + 1; }
+    }
+    const u32 a[4] = { ctx, id, 0, 0 };
+    ce_call((void *)orig_evh, 2, a);
+}
+static void install_hook(void)
+{
+    u32 ss = CE(LoadLibraryW, U(L"ScreenState.dll"));
+    u32 evh = ss ? CE(GetProcAddressW, ss, U(L"?EventHandler@StateContext@ScreenState@HCXFC@@QAAXH@Z")) : 0;
+    u32 old = 0; CE(VirtualProtect, U(IAT_EVENTHANDLER), 4, 0x04, U(&old));
+    orig_evh = *IAT_EVENTHANDLER;
+    char b[80]; int n;
+    if (evh && orig_evh == evh) { *IAT_EVENTHANDLER = U(hook_evh); n = scpy(b, "hook ok"); }
+    else { n = scpy(b, "hook FAILED "); n += whex(b + n, orig_evh, 8); b[n++] = ' '; n += whex(b + n, evh, 8); orig_evh = 0; }
+    line(b, n);
+}
+
+/* ---------------- główna pętla ---------------- */
+static u32 worker(void *arg)
+{
+    char b[96]; int n;
+    CE(SetKMode, 1);
+    u16 st[8]; CE(GetLocalTime, U(st));
+    n = scpy(b, "=== WB leafspy start "); n += wdec(b + n, st[0]); b[n++] = '-'; n += wdec(b + n, st[1]); b[n++] = '-';
+    n += wdec(b + n, st[3]); b[n++] = ' '; n += wdec(b + n, st[4]); b[n++] = ':'; n += wdec(b + n, st[5]); line(b, n);
+    u32 ms[8] = { 32 }; CE(GlobalMemoryStatus, U(ms));
+    { u32 sz = 0x01000000; while (sz < ms[2] && sz < 0x10000000u) sz <<= 1; g_ramhi = RAM_LO + sz; }
+    u32 t0 = CE0(GetTickCount);
+    g_tab = find_table();
+    n = scpy(b, "table phys="); n += whex(b + n, g_tab, 8); n += scpy(b + n, " scan_ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
+    { u32 p[2] = { 0x086a, 0x01cd81e4 }; self_params(g_hinst, p, 2); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; }
+    n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
+    install_hook();
+    int duok = PL(1, 0x10) == W && PL(1, 0x14) == H && !(PL(MYPL, 0x00) & 0x3);   /* P5 ustawiona przez nawigację, ale wyłączona */
+    if (duok) {
+        u32 phys = 0;
+        u32 va = CE(AllocPhysMem, W * H * 2 * 2, 0x04 | 0x200, 0, 0, U(&phys));
+        if (va && phys) { fbphys[0] = phys & 0x1ffffff0u; fbphys[1] = (phys + W * H * 2) & 0x1ffffff0u; }
+        else duok = 0;
+    }
+    line(duok ? "display ok" : "display NOT available (P5 busy or DU mismatch)", duok ? 10 : 47);
+    {
+        static const u32 regs[] = { 0x00, 0x18, 0x11000, 0x11004, 0x11008, 0x11020, 0x11024, 0x10000, 0x10004, 0x30000, 0x30018 };
+        for (int i = 0; i < 11; i++) { n = scpy(b, "DU+"); n += whex(b + n, regs[i], 5); b[n++] = '='; n += whex(b + n, R(regs[i]), 8); line(b, n); }
+    }
+    lflush();
+    g_ev = CE(CreateEventW, 0, 0, 0, 0);
+    u32 h = CE(CreateThread, 0, 0, U(keeper), 0, 0, 0);
+    if (h) { u32 r = CE(CeSetThreadPriority, h, 150); CE(CloseHandle, h); n = scpy(b, "keeper prio150 r="); n += wdec(b + n, r); line(b, n); }
+    if (duok) {                                  /* pierwszy obraz, potem pokaż (pierwsze naciśnięcie) */
+        u32 tr = CE0(GetTickCount);
+        cur = 0; fb = (volatile u16 *)(0xa0000000u | fbphys[0]); render(); g_front = fbphys[0]; cur = 1;
+        n = scpy(b, "render_ms="); n += wdec(b + n, CE0(GetTickCount) - tr); line(b, n);
+        g_ready = 1; g_want = 1;
+    }
+    u32 tdata = 0, tflush = 0, it = 0, keyr = 0, nshow = 0, nhide = 0, wasvis = 0;
+    for (;;) {
+        u32 now = CE0(GetTickCount);
+        int redraw = 0;
+        if (g_tab) {                             /* całkowanie mocy co 50 ms */
+            u32 a = g_tab + 1 * STRIDE;          /* rekord 0x260 */
+            if (rd32(a) == 0x260 && rd32(a + 4)) {
+                const unsigned char *d = (const unsigned char *)(0xa0000000u | (a + 8));
+                int u = (((d[2] << 8) | d[3]) >> 4) - P_ZERO;
+                u32 dt = p_last_t ? now - p_last_t : 0; if (dt > 500) dt = 0;
+                int e = u * P_MW_PER_UNIT * (int)dt;           /* W*ms, |e| < 50 mln */
+                if (e > 0) { e_pos_rem += e; e_pos_ws += e_pos_rem / 1000; e_pos_rem %= 1000; }
+                else if (e < 0) { e_neg_rem -= e; e_neg_ws += e_neg_rem / 1000; e_neg_rem %= 1000; }
+            }
+            p_last_t = now;
+        }
+        if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); tdata = now; redraw = 1; }
+        if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }
+        if (g_nhide != nhide) { nhide = g_nhide; n = scpy(b, "hide DPPR="); n += whex(b + n, navdppr, 8); line(b, n); }
+        if (g_visible && !wasvis) { redraw = 1; tdata = now; }   /* świeże dane zaraz po otwarciu */
+        wasvis = g_visible;
+        while (keyr != g_keyw) {
+            u32 i = keyr % KEYLOG;
+            n = scpy(b, "key t="); n += wdec(b + n, g_keyt[i]); n += scpy(b + n, g_keyacc[i] ? " ok" : " odbicie"); line(b, n); keyr++;
+        }
+        if (redraw && g_visible) {               /* rysuj w niewidocznym buforze, potem przełącz */
+            fb = (volatile u16 *)(0xa0000000u | fbphys[cur]);
+            render();
+            g_front = fbphys[cur];               /* keeper przełączy */
+            cur ^= 1;
+            g_tdraw = CE0(GetTickCount) - now;
+        }
+        if (now - tflush >= 2000) {
+            if (g_visible && (fix_dppr || fix_pl)) {
+                n = scpy(b, "fix dppr="); n += wdec(b + n, fix_dppr); n += scpy(b + n, " p5="); n += wdec(b + n, fix_pl);
+                n += scpy(b + n, " draw_ms="); n += wdec(b + n, g_tdraw); line(b, n);
+                fix_dppr = fix_pl = 0;
+            }
+            for (u32 i = 0; i < g_forw && i < NFOR; i++) {
+                if (g_for[i][0] == 0xffffffff) continue;
+                n = scpy(b, "obcy "); n += whex(b + n, g_for[i][0], 5); b[n++] = '='; n += whex(b + n, g_for[i][1], 8); line(b, n);
+                g_for[i][0] = 0xffffffff;
+            }
+            if (g_forw >= NFOR && (it % 30) == 0) g_forw = 0;   /* nowe próbki mniej więcej co pół minuty */
+            lflush(); tflush = now;
+        }
+        if (g_ev) CE(WaitForSingleObject, g_ev, 50); else CE(Sleep, 50);   /* przycisk budzi od razu */
+    }
+    return 0;
+}
+
+int DllMain(void *hinst, u32 reason, void *reserved)
+{
+    if (reason == 1 && !g_started) { g_started = 1; g_hinst = hinst; u32 h = CE(CreateThread, 0, 0, U(worker), 0, 0, 0); if (h) CE(CloseHandle, h); }
+    return 1;
+}

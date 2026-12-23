@@ -1,0 +1,58 @@
+# Przyciski i programy
+
+[English](../en/buttons.md) · [← README](../../README.md)
+
+## Które przyciski
+
+| Przycisk | Fabrycznie | Uwagi |
+| --- | --- | --- |
+| TALK krótko (na ekranie mapy) | rozpoznawanie mowy | na innych ekranach zostaje fabryczne |
+| TALK przytrzymany (na ekranie mapy) | komunikat „niedostępne” | osobne miejsce, zawsze dostępne |
+| niebieski przycisk zasięgu (kierownica) | pokazuje zasięg | |
+| ZERO EMISSION (panel) | menu Zero Emission | |
+
+**Ograniczenie:** TALK krótko, niebieski i ZE mogą mieć razem najwyżej **dwie różne** funkcje.
+Dwa przyciski z tą samą funkcją zajmują jedno miejsce. TALK przytrzymany ma osobne miejsce.
+Powód jest techniczny: kod wywołujący programy z karty mieści się w Navi.exe tylko w dwóch
+nieużywanych fragmentach (po japońskim systemie ETC). Ekran baterii może być tylko pod jednym przyciskiem.
+
+## Funkcje
+
+| Funkcja | Co robi | Plik na karcie |
+| --- | --- | --- |
+| **Ekran baterii + rejestrator CAN** | mini-LeafSpy na ekranie nawigacji: SoC, GID, kWh, zapas do LBW/VLBW, moc, temperatury; ponowne naciśnięcie zamyka. Co sekundę zapisuje zmienione ramki CAN do `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **Kanał CARWINGS nr N** | otwiera ulubiony kanał N (Information > Favourite Channels), np. kanał z OpenCARWINGS | `wb_kanal.dll` |
+| **Asystent głosowy telefonu** | wysyła do telefonu `AT+BVRA=1`, standardową komendę zestawu głośnomówiącego, która budzi asystenta (Siri, Gemini) | `wb_asystent.dll` + łatka BT_MGR |
+| **Menu serwisowe** | System Diagnostic Menu jednym przyciskiem, zamiast MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |
+| **Sonda modemu** | test modemu TCU: RAS, `AT+CSQ`, `AT+COPS?`…, połączenie, ping, DNS, pobranie strony; wynik w `WBn.LOG` i `WBNET.HTM` | `wb_modem.dll` |
+| **Sonda BT/USB** | diagnostyka dla rozwoju leafmoda | `wb_sonda.dll` |
+| **DOOM** | zobacz [DOOM](doom.md) | `wb_doom.dll` + `DOOM\` |
+
+### Asystent: ograniczenia telefonu
+
+Radio działa jak słuchawka Bluetooth: telefon reaguje tak samo jak na przycisk słuchawki.
+Od września 2026 Google zastąpił Asystenta Gemini, który na wielu telefonach (np. Samsung)
+po wybudzeniu słucha przez mikrofon telefonu, a nie auta, i przy zablokowanym ekranie prosi
+o odblokowanie. Rozmowa głosowa (Gemini Live) idzie już przez auto. Alternatywą jest inny
+domyślny asystent, np. Perplexity. Wyłączenia asystenta z auta (`AT+BVRA=0`) nie ma.
+
+### Sonda modemu: transfer
+
+Sonda zużywa kilka kB z karty SIM w TCU. Modem w ZE0 to 2G (GPRS); sprawdź u operatora, jak
+rozlicza transfer poza pakietem.
+
+## Pliki na karcie
+
+| Plik | Co to jest |
+| --- | --- |
+| `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programy ładowane przez przyciski (`WB3` zawsze przez TALK przytrzymany) |
+| `WB.TXT`, `WB2.TXT`, `WB3.TXT` | parametry programu: numer kanału, numery zdarzeń, adres w pamięci (zapisuje kreator) |
+| `WB_CAN.TXT` | log ekranu baterii i rejestratora CAN |
+| `WB.LOG` itd. | logi kanału, asystenta, sondy |
+| `WBSONDA.TXT` | wynik sondy BT/USB |
+| `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | alerty z HA (autostart), konfiguracja, log, licznik startów |
+| `wblock.log` | log samoblokady (bez PIN-u) |
+| `DOOM\` | DOOM: `doom.exe`, `doom1.wad`, `doom.log`, zapisy gry |
+
+Logi zgrasz z karty w czytniku poleceniem `leafmod log /dev/sdX` albo z obrazu.
+Karta w czytniku musi być odblokowana ([blokada karty](blokada-karty.md)).

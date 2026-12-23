@@ -1,0 +1,58 @@
+# Buttons and programs
+
+[Polski](../pl/przyciski.md) · [← README](../../README.en.md)
+
+## Which buttons
+
+| Button | Factory | Notes |
+| --- | --- | --- |
+| TALK short (on the map screen) | voice recognition | stays factory on other screens |
+| TALK held (on the map screen) | “not available” message | separate slot, always available |
+| blue range button (steering wheel) | shows the range | |
+| ZERO EMISSION (panel) | Zero Emission menu | |
+
+**Limit:** TALK short, blue and ZE together can have at most **two different** functions. Two buttons
+with the same function use one slot. TALK held has its own slot. The reason is technical: the code that
+loads programs from the card fits in Navi.exe in only two unused places (left over from the Japanese ETC
+system). The battery screen can be on one button only.
+
+## Functions
+
+| Function | What it does | File on the card |
+| --- | --- | --- |
+| **Battery screen + CAN logger** | a mini LeafSpy on the navigation screen: SoC, GIDs, kWh, distance to LBW/VLBW, power, temperatures; press again to close. Every second it writes changed CAN frames to `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **CARWINGS channel N** | opens favourite channel N (Information > Favourite Channels), e.g. an OpenCARWINGS channel | `wb_kanal.dll` |
+| **Phone voice assistant** | sends `AT+BVRA=1` to the phone, the standard hands-free command that wakes the assistant (Siri, Gemini) | `wb_asystent.dll` + BT_MGR patch |
+| **Service menu** | System Diagnostic Menu in one press instead of MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |
+| **Modem probe** | TCU modem test: RAS, `AT+CSQ`, `AT+COPS?`…, connection, ping, DNS, page download; output in `WBn.LOG` and `WBNET.HTM` | `wb_modem.dll` |
+| **BT/USB probe** | diagnostics for leafmod development | `wb_sonda.dll` |
+| **DOOM** | see [DOOM](doom.md) | `wb_doom.dll` + `DOOM\` |
+
+### Assistant: phone limitations
+
+The head unit acts like a Bluetooth headset: the phone reacts as to a headset button. Since September
+2026 Google has replaced the Assistant with Gemini, which on many phones (e.g. Samsung) listens through
+the phone's microphone, not the car's, after waking up, and asks to unlock a locked screen. A voice
+conversation (Gemini Live) does go through the car. Another default assistant, e.g. Perplexity, is an
+alternative. There is no way to stop the assistant from the car (`AT+BVRA=0`).
+
+### Modem probe: data use
+
+The probe uses a few kB on the SIM in the TCU. The ZE0 modem is 2G (GPRS); check how your operator
+charges data outside a bundle.
+
+## Files on the card
+
+| File | What it is |
+| --- | --- |
+| `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programs loaded by buttons (`WB3` always by TALK held) |
+| `WB.TXT`, `WB2.TXT`, `WB3.TXT` | program parameters: channel number, event numbers, memory address (written by the wizard) |
+| `WB_CAN.TXT` | battery screen and CAN logger log |
+| `WB.LOG` etc. | logs of the channel, assistant and probes |
+| `WBSONDA.TXT` | BT/USB probe output |
+| `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | HA alerts (autostart), configuration, log, start counter |
+| `wblock.log` | self-lock log (no PIN) |
+| `DOOM\` | DOOM: `doom.exe`, `doom1.wad`, `doom.log`, saved games |
+
+Get the logs from a card in the reader with `leafmod log /dev/sdX`, or from an image. The card in the
+reader must be unlocked ([card lock](card-lock.md)).

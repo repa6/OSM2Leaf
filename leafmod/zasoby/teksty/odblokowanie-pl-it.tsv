@@ -1,0 +1,9 @@
+# Odblokowanie karty z menu (card_unlock.py), skórka .181, polski w slocie włoskim.
+# Na wzór OSM2Leaf skins/mapcard-unlock/unlock-pl-in-it-slot.tsv (tam numeracja .158: 10/53, 8/47-52).
+10	130	Odblokuj kartę SD z mapami
+8	117	Odblokować kartę SD z mapami (gniazdo B)?  Po następnym uruchomieniu mapy w tym aucie nie wystartują, za to kartę odczytasz w komputerze.  Dotknij OK, aby odblokować.
+8	118	Odblokowywanie.  Nie wyłączaj zasilania.
+8	119	Nie można odczytać karty SD z mapami.
+8	120	Nie udało się odblokować.
+8	121	Karta z mapami odblokowana.  Można ją odczytać w komputerze albo użyć w innym aucie.
+8	122	Nie udało się odblokować.  Karta może być już odblokowana.
