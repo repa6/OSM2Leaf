@@ -29,7 +29,7 @@ NAZWY = {
     'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
-    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:skorka': 'skórki i polskie menu',
+    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:skorka': 'skórki i polskie menu',
     'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
@@ -108,6 +108,12 @@ def sprawdz(img):
     au = tuple(F.get('auto', ('niemozliwe', '?')))
     O['latka:zegar'] = au if au[0] == 'niemozliwe' else \
         ('mozliwe', 'sterownik GPS jest w pamięci radia, nie na karcie: wbczas.dll sprawdza go przy starcie i bez zgodności nic nie zmienia')
+    if au[0] == 'niemozliwe':
+        O['latka:ladowarki_menu'] = au
+    elif not A.get('EVH_IAT') or not (A.get('zdarzenia') or {}).get('SK_SCT_CHARGING_STATION_CLICK'):
+        O['latka:ladowarki_menu'] = ('niemozliwe', 'brak importu EventHandler albo zdarzenia SK_SCT_CHARGING_STATION_CLICK')
+    else:
+        O['latka:ladowarki_menu'] = tuple(zd)
     try:
         sk = S.skorka_sha(img) == S.SKORKA_181
     except Exception:

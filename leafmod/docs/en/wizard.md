@@ -45,6 +45,7 @@ Known problems handled automatically:
    | Unlock from the menu | Settings > Others > “Unlock Map SD Card” instead of formatting slot A |
    | Self-lock | the card locks itself to the car on first insertion (update mode) |
    | HA alerts | a bar with Home Assistant alerts, see [alerts](ha-alerts.md) |
+   | Chargers instead of the factory search | Destination > Charging Station and ZE > Nearby Stations open the “Chargers nearby” screen (EIPA + Elocity catalogue on the card, live status over the modem); the program starts from the card, the wizard asks for connectors |
    | GPS clock | fixes the GPS date that is 1024 weeks behind (the unit thinks it is 2007): charge and climate timers and log dates work; RAM only, from the card |
 
 5. **Skin and menu language**: factory, Polish (factory colours), olive or graphite (flat).

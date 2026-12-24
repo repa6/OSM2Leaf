@@ -13,6 +13,8 @@
 | `zasoby/animacje/czcionki/FiraSans-*.ttf`, `zrodla/fonts.h` | SIL Open Font License 1.1 | <https://github.com/mozilla/Fira> |
 | `zasoby/animacje/czcionki/B612-*.ttf` | SIL Open Font License 1.1 | <https://github.com/polarsys/b612> |
 | Mapy z OpenStreetMap / OSM maps (built locally) | ODbL-1.0, © OpenStreetMap contributors | <https://www.openstreetmap.org/copyright> |
+| BearSSL 0.6 (w `zasoby/dll/wb_ladowarki.dll`; źródła pobiera `zrodla/bearssl.sh`) | MIT, © Thomas Pornin | <https://bearssl.org> |
+| Certyfikaty główne w `zrodla/tls_ta.h` / root certificates | publiczne certyfikaty urzędów / public CA certificates (ca-certificates) | Certum, DigiCert, ISRG, GlobalSign, Sectigo, Google, Amazon |
 | Głos `gosia` (pobierany przy budowie / downloaded at build time) | zobacz model / see model card | <https://huggingface.co/rhasspy/piper-voices> |
 
 **Pliki producenta / Vendor files.** Repozytorium nie zawiera obrazów, plików, grafik, tekstów ani

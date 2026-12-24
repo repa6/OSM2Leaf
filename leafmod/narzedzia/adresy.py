@@ -492,7 +492,8 @@ def rozwiaz(ob, wz=None):
             'SK_HWK_VR_SHORT_PRESS', 'SK_HWK_VR_LONG_PRESS', 'SK_HWK_ARRIVE_AREA_CLICK', 'SK_HWK_EV_CLICK',
             'SK_HWK_MAP_CLICK', 'SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK', 'SK_SCT_FAVORITE_LIST_CLICK',
             'SK_SCT_AGREE_CLICK', 'SK_OTH_SCREEN_UNLOCK',
-            'CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR', 'CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR')}
+            'CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR', 'CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR',
+            'SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK')}
         A['stany'] = {n: stany.get(n) for n in ('CWS_INFO_FAVORITE_CHANNEL_LIST_INI',)}
     except Exception as e:          # brak OSM2Leaf nk_decomp albo inny układ .data
         A['zdarzenia_opis'] = 'nie odczytano tablicy nazw zdarzeń ScreenStateCC (%s)' % type(e).__name__
@@ -617,7 +618,8 @@ def selftest(img, osm2leaf):
         print('%s %-22s 0x%x %s' % ('ok ' if ok else 'ZLE', k, v, '' if ok else '(jest %s)' % (hex(got) if isinstance(got, int) else got)))
     z = A['zdarzenia']
     for n, v in (('SK_HWK_ARRIVE_AREA_CLICK', 0x86a), ('SK_SCT_FAVORITE_LIST_CLICK', 0x9b2),
-                 ('SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK', 0xbaf), ('SK_SCT_AGREE_CLICK', 0x8ab)):
+                 ('SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK', 0xbaf), ('SK_SCT_AGREE_CLICK', 0x8ab),
+                 ('SK_SCT_CHARGING_STATION_CLICK', 0x91e), ('SK_SCT_CHARGE_SPOT_SHOW_CLICK', 0x91b)):
         ok = z.get(n) == v
         bad += not ok
         print('%s %-34s 0x%x' % ('ok ' if ok else 'ZLE', n, v))

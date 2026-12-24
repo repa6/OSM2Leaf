@@ -4,7 +4,9 @@
  * uruchomieniu radia jeden plik: \SystemSD\wba.dll. To jest on. W osobnym wątku:
  *   - \SystemSD\wbczas.dll jest na karcie -> RegisterDevice("WBC"): menedżer urządzeń ładuje
  *     sterownik zegara do swojego procesu (tego z navdrv.dll), zobacz czas.c;
- *   - \SystemSD\wbalert.dll jest na karcie -> LoadLibrary: alerty z Home Assistanta (alerty.c).
+ *   - \SystemSD\wbalert.dll jest na karcie -> LoadLibrary: alerty z Home Assistanta (alerty.c);
+ *   - \SystemSD\wblad.dll jest na karcie -> LoadLibrary: ekran ładowarek (ladowarki.c) w miejscu
+ *     fabrycznego wyszukiwania ładowarek w menu (parametry w wblad.txt).
  * Log: \SystemSD\wbstart.log.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ce.h"
@@ -34,6 +36,10 @@ static u32 worker(void *arg)
     if (jest(L"\\SystemSD\\wbalert.dll")) {
         u32 m = CE(LoadLibraryW, U(L"\\SystemSD\\wbalert.dll"));
         lg(m ? "alerty: zaladowane" : "alerty: LoadLibrary blad", m ? m : CE0(GetLastError));
+    }
+    if (jest(L"\\SystemSD\\wblad.dll")) {
+        u32 m = CE(LoadLibraryW, U(L"\\SystemSD\\wblad.dll"));
+        lg(m ? "ladowarki: zaladowane" : "ladowarki: LoadLibrary blad", m ? m : CE0(GetLastError));
     }
     if (g_log != 0xFFFFFFFF) CE(CloseHandle, g_log);
     CE(FreeLibraryAndExitThread, U(g_self), 0);

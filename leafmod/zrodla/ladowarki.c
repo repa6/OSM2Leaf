@@ -23,7 +23,7 @@ IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(OutputDebugStri
 IMPORT(GetTickCount); IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(SetFilePointer); IMPORT(GetLocalTime);
 IMPORT(AllocPhysMem); IMPORT(VirtualProtect); IMPORT(VirtualAlloc); IMPORT(LoadLibraryW); IMPORT(GetProcAddressW);
 IMPORT(ReadFile); IMPORT(GetFileSize); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingleObject);
-IMPORT(CeSetThreadPriority); IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(CallWindowProcW);
+IMPORT(CeSetThreadPriority); IMPORT(GetLastError); IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(CallWindowProcW);
 
 #include "selfcfg.h"
 
@@ -39,7 +39,11 @@ IMPORT(CeSetThreadPriority); IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT
 #define MYNIB (0x8 | (MYPL - 1))
 #define NSAVE 40
 static volatile u32 *IAT_EVENTHANDLER = (volatile u32 *)0x01cd81e4;   /* .181; inna wersja: 2. liczba w WBn.TXT */
-static u32 EV_TOGGLE = 0x0871, EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3];
+static u32 EV_TOGGLE = 0x0871, EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3], EV_MENU[3], g_tryb;
+/* g_tryb bit 0: załadowany z autostartu (wblad.dll): nie pokazuj od razu, zdarzenie przycisku jest nasze
+ * (nie idzie dalej do nawigacji), zdarzenia EV_MENU (fabryczne wyszukiwanie ładowarek) otwierają ten ekran */
+#define NEVL 64
+static volatile u32 g_evl[NEVL], g_evw;          /* ostatnie zdarzenia (do logu, rozpoznanie pozycji menu) */
 
 #define C_BLACK 0x0000
 #define C_TEXT  0xe73c
@@ -57,7 +61,7 @@ static u32 EV_TOGGLE = 0x0871, EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3]
 #define K_AC_GN 4
 #define K_AC_T2 8
 #define K_AC_T1 16
-typedef struct { s32 lat, lon; u32 str; u16 kw_ccs; u8 kw_cha, kw_ac, mask, npts, src, flags; u16 c_ac, c_dc; } rec_t;   /* 24 B */
+typedef struct { s32 lat, lon; u32 str; u16 kw_ccs; u8 kw_cha, kw_ac, mask, npts, src, flags; u16 c_ac, c_dc; u32 eipa_id; } rec_t;   /* 28 B */
 #define BRAK_CENY 0xffff
 static const u8 *g_kat; static u32 g_n, g_strlen, g_filtr, g_filtr0; static const rec_t *g_rec; static const char *g_str;
 static char g_data[17];
@@ -118,7 +122,7 @@ static int wczytaj_katalog(void)
     CE(CloseHandle, f);
     if (tot != sz || b[0] != 'W' || b[1] != 'B' || b[2] != 'L' || b[3] != 'D') return -4;
     const u32 *h = (const u32 *)b;
-    if ((h[1] & 0xffff) != 2 || (h[1] >> 16) != sizeof(rec_t)) return -5;
+    if ((h[1] & 0xffff) != 3 || (h[1] >> 16) != sizeof(rec_t)) return -5;
     g_n = h[2]; u32 roff = h[3], soff = h[4]; g_strlen = h[5]; g_filtr = h[6];
     if (roff + g_n * sizeof(rec_t) > sz || soff + g_strlen > sz) return -6;
     for (int i = 0; i < 16; i++) g_data[i] = b[28 + i];
@@ -165,10 +169,10 @@ static u32 isqrt(u32 v) { u32 r = 0, b = 1u << 30; while (b > v) b >>= 2; while 
 
 /* 1/512" szerokości = 30.87 m / 512 = 0.06030 m; jednostki 10 m: *603/100000 */
 /* odległość (10 m) i kierunek 0..7 do rekordu; -1 gdy dalej niż ~150 km */
-static int odleglosc(const rec_t *r, int *kier)
+static int odl_od(const rec_t *r, s32 la, s32 lo, int *kier)
 {
-    int st = g_lat / 1843200; if (st < 0) st = -st; if (st > 90) st = 90;
-    s32 dy = r->lat - g_lat, dx = r->lon - g_lon;
+    int st = la / 1843200; if (st < 0) st = -st; if (st > 90) st = 90;
+    s32 dy = r->lat - la, dx = r->lon - lo;
     if (dy > 2500000 || dy < -2500000 || dx > 4000000 || dx < -4000000) return -1;
     s32 y = dy * 603 / 100000, x = (s32)((dx / 16) * (s32)COS[st] / 256) * 603 / 100000;
     int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, o;
@@ -178,6 +182,7 @@ static int odleglosc(const rec_t *r, int *kier)
     if (kier) *kier = o;
     return (int)isqrt((u32)(x * x + y * y));
 }
+static int odleglosc(const rec_t *r, int *kier) { return odl_od(r, g_lat, g_lon, kier); }
 static void szukaj(void)
 {
     g_nb = 0;
@@ -196,6 +201,8 @@ static void szukaj(void)
         if (g_nb < NBL) g_nb++;
     }
 }
+
+#include "ladowarki_siec.h"
 
 /* ---------------- rysowanie ---------------- */
 static volatile u16 *fb;
@@ -323,10 +330,15 @@ static void naglowek(const char *tytul, u16 kolor)
     int xz = W - 18 - 128;
     przycisk(xz, 8, 128, 38, "Zamknij", C_GREY, S_ZAMKNIJ);
     const char *p = g_poszrodlo == 1 ? "GPS" : g_poszrodlo == 2 ? "ostatnia pozycja" : "brak pozycji";
-    n = scpy(b, p); b[n] = 0;
+    n = scpy(b, p);
+    u16 kol = g_poszrodlo == 1 ? C_GREY : C_AMBER;
+    if (g_siec == 1) { n += scpy(b + n, " · pobieram stan..."); }
+    else if (g_siec == 2) { n += scpy(b + n, " · stan z "); n += wdec(b + n, g_siec_hm / 60); b[n++] = ':'; b[n++] = '0' + g_siec_hm % 60 / 10; b[n++] = '0' + g_siec_hm % 10; }
+    else if (g_siec == 3) { n += scpy(b + n, " · bez internetu"); }
+    b[n] = 0;
     int wp = twidth(&f15, b);
-    text(&f15, xz - 14 - wp, 18, b, g_poszrodlo == 1 ? C_GREY : C_AMBER);
-    textw(&f22b, 18, 14, tytul, xz - 14 - wp - 30, kolor);
+    text(&f15, xz - 14 - wp, 18, b, kol);
+    textw(&f22b, 18, 14, tytul, xz - 14 - wp - 20, kolor);
     fill(18, 52, W - 36, 1, C_LINE);
 }
 
@@ -359,6 +371,12 @@ static void render_lista(void)
         textw(&f20m, xl, y + 1, *nazwa ? nazwa : oper, xr - xl - 8, C_TEXT);
         int wc = ceny_txt(c, r) ? twidth(&f15, c) : 0;
         if (wc) text(&f15, W - 18 - wc, y + 29, c, C_TEXT);
+        {   /* stan na żywo przed ceną */
+            u8 sv = g_st ? g_st[g_bl[i]] : 0;
+            static const char *SN[5] = { 0, "wolne", "brak wolnych", "zajęte", "nieczynna" };
+            static const u16 SK[5] = { 0, C_GREEN, C_AMBER, C_AMBER, C_RED2 };
+            if (sv && sv < 5) { int ws = twidth(&f15, SN[sv]); text(&f15, W - 18 - (wc ? wc + 14 : 0) - ws, y + 29, SN[sv], SK[sv]); wc += ws + 14; }
+        }
         n = 0;
         if (*nazwa && *oper) { n = scpy(b, oper); n += scpy(b + n, " · "); }
         for (int k = 0; adres[k] && n < 90; k++) b[n++] = adres[k];
@@ -397,26 +415,49 @@ static void render_stacja(void)
     if (r->mask & (K_AC_GN | K_AC_T1 | K_AC_T2)) {
         n = scpy(b, "AC");
         if (r->kw_ac) { n += scpy(b + n, "  "); n += wdec(b + n, r->kw_ac); n += scpy(b + n, " kW"); }
-        n += scpy(b + n, "  (");
+        b[n] = 0;
+        text(&f20m, 18, y, b, C_TEXT);
+        n = 0;
         int p = 0;
         if (r->mask & K_AC_GN) { n += scpy(b + n, "gniazdo Type 2"); p = 1; }
         if (r->mask & K_AC_T1) { if (p) n += scpy(b + n, ", "); n += scpy(b + n, "kabel Type 1"); p = 1; }
         if (r->mask & K_AC_T2) { if (p) n += scpy(b + n, ", "); n += scpy(b + n, "kabel Type 2"); }
-        b[n++] = ')'; b[n] = 0;
-        text(&f20m, 18, y, b, C_TEXT); y += 28;
+        b[n] = 0;
+        text(&f15, 18 + twidth(&f20m, "AC  000 kW") + 12, y + 6, b, C_GREY); y += 28;
     }
     if (r->npts) { n = scpy(b, "punktów ładowania: "); n += wdec(b + n, r->npts); if (r->flags & 1) n += scpy(b + n, " · terminal płatniczy"); b[n] = 0; text(&f15, 18, y + 2, b, C_GREY); y += 26; }
     else if (r->flags & 1) { text(&f15, 18, y + 2, "terminal płatniczy", C_GREY); y += 26; }
     y += 10;
-    text(&f15, 18, y, "CENY", C_GREY); y += 24;
+    text(&f15, 18, y, "CENY Z KATALOGU", C_GREY); y += 24;
     if (ceny_txt(c, r)) {
         n = scpy(b, c); n += scpy(b + n, "/kWh"); b[n] = 0;
         text(&f20m, 18, y, b, C_TEXT);
         n = scpy(b, "z katalogu z "); n += scpy(b + n, g_data); b[n] = 0;
         text(&f15, 18, y + 28, b, C_DIM);
     } else text(&f20m, 18, y, "operator nie podał cen", C_DIM);
+    {   /* stan na żywo: z listy (EIPA/Elocity) i ze szczegółów EIPA */
+        int x = 420, yy = 186;
+        text(&f15, x, yy, "NA ŻYWO", C_GREY); yy += 24;
+        u8 sv = g_st ? g_st[g_sel] : 0;
+        if (g_szsel == g_sel && g_szstan == 1) text(&f20m, x, yy, "pobieram...", C_DIM);
+        else if (g_szsel == g_sel && g_szstan == 2) {
+            n = 0;
+            if (g_szw || g_szz) { n = wdec(b, g_szw); n += scpy(b + n, " wolne · "); n += wdec(b + n, g_szz); n += scpy(b + n, " zajęte"); }
+            else n = scpy(b, "operator nie podaje stanu");
+            b[n] = 0; text(&f20m, x, yy, b, g_szw ? C_GREEN : (g_szz ? C_AMBER : C_DIM)); yy += 28;
+            n = 0;
+            if (g_szac != BRAK_CENY) { n += scpy(b + n, "AC "); n += cena_txt(b + n, g_szac); }
+            if (g_szdc != BRAK_CENY) { if (n) n += scpy(b + n, " · "); n += scpy(b + n, "DC "); n += cena_txt(b + n, g_szdc); }
+            if (n) { n += scpy(b + n, " zł/kWh"); b[n] = 0; text(&f20m, x, yy, b, C_TEXT); yy += 28; }
+            n = scpy(b, "EIPA, "); n += wdec(b + n, g_szhm / 60); b[n++] = ':'; b[n++] = '0' + g_szhm % 60 / 10; b[n++] = '0' + g_szhm % 10; b[n] = 0;
+            text(&f15, x, yy + 2, b, C_DIM);
+        } else if (sv) {
+            static const char *SN[5] = { 0, "co najmniej jeden wolny", "brak wolnych (EIPA)", "wszystkie zajęte", "nieczynna" };
+            text(&f20m, x, yy, SN[sv], sv == 1 ? C_GREEN : sv == 4 ? C_RED2 : C_AMBER);
+        } else if (g_szsel == g_sel && g_szstan == 3) text(&f20m, x, yy, "bez internetu", C_AMBER);
+        else text(&f20m, x, yy, g_siec == 2 ? "brak danych" : "—", C_DIM);
+    }
     przycisk(18, 426, 180, 42, "Wróć", C_CYAN, S_WROC);
-    text(&f13, 220, 440, "stan wolny/zajęty: wymaga internetu przez modem (następna wersja)", C_DIM);
 }
 
 static void render(void)
@@ -456,7 +497,11 @@ static int dotyk(int x, int y)
             if (!g_filtr || g_filtr == 0x1f) g_filtr = 0;
             zapisz_filtr(); szukaj(); return 1;
         }
-        if (co >= S_STACJA && co < S_STACJA + NBL && (int)(co - S_STACJA) < g_nb) { g_sel = g_bl[co - S_STACJA]; g_widok = 1; return 1; }
+        if (co >= S_STACJA && co < S_STACJA + NBL && (int)(co - S_STACJA) < g_nb) {
+            g_sel = g_bl[co - S_STACJA]; g_widok = 1;
+            if (g_rec[g_sel].eipa_id && (g_szsel != g_sel || g_szstan != 2)) { g_szsel = g_sel; g_szstan = 1; g_chce_szcz = 1; }
+            return 1;
+        }
     }
     return 0;
 }
@@ -532,8 +577,15 @@ static u32 keeper(void *arg)
 }
 
 /* ---------------- przycisk ---------------- */
+static u32 g_przel;                       /* nazwane zdarzenie: druga kopia DLL (przycisk) prosi o przełączenie */
 static void hook_evh(u32 ctx, u32 id)
 {
+    { u32 w = g_evw; g_evl[w % NEVL] = id; g_evw = w + 1; }
+    for (int i = 0; i < 3; i++)
+        if (EV_MENU[i] && id == EV_MENU[i]) {       /* fabryczne wyszukiwanie ładowarek -> nasz ekran */
+            if (g_ready && !g_cam) { g_widok = 0; g_want = 1; if (g_ev) CE(EventModify, g_ev, 3); }
+            return;
+        }
     if (EV_CAMON && id == EV_CAMON) {
         g_cam = 1;
         if (g_want) { g_want = 0; g_camhid = 1; }
@@ -543,9 +595,10 @@ static void hook_evh(u32 ctx, u32 id)
         if (g_camhid) { g_camhid = 0; if (g_ready) g_want = 1; }
         if (g_ev) CE(EventModify, g_ev, 3);
     }
-    if (id == EV_TOGGLE) {
+    if (EV_TOGGLE && id == EV_TOGGLE) {
         u32 t = CE0(GetTickCount);
         if (t - g_lastacc > 400) { g_lastacc = t; if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; if (g_ev) CE(EventModify, g_ev, 3); }
+        if (g_tryb & 1) return;                    /* z autostartu przycisk jest tylko nasz */
     } else {
         for (int i = 0; i < 3; i++)
             if (EV_INNE[i] && id == EV_INNE[i]) { g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); } }
@@ -570,20 +623,31 @@ static void install_hook(void)
 }
 
 /* ---------------- główna pętla ---------------- */
+IMPORT(FreeLibraryAndExitThread);
 static u32 worker(void *arg)
 {
     char b[96]; int n;
+    /* jedna kopia programu: z autostartu (wblad.dll) i z przycisku (wbN.dll) to dwa moduły; druga tylko
+     * przełącza ekran pierwszej przez nazwane zdarzenie i kończy się */
+    g_przel = CE(CreateEventW, 0, 0, 0, U(L"WBLAD_PRZELACZ"));
+    if (g_przel && CE0(GetLastError) == 183) {        /* ERROR_ALREADY_EXISTS */
+        CE(EventModify, g_przel, 3); CE(CloseHandle, g_przel);
+        CE(FreeLibraryAndExitThread, U(g_hinst), 0);
+        return 0;
+    }
     CE(SetKMode, 1);
     u16 st[8]; CE(GetLocalTime, U(st));
     n = scpy(b, "=== WB ladowarki start "); n += wdec(b + n, st[0]); b[n++] = '-'; n += wdec(b + n, st[1]); b[n++] = '-';
     n += wdec(b + n, st[3]); b[n++] = ' '; n += wdec(b + n, st[4]); b[n++] = ':'; n += wdec(b + n, st[5]); line(b, n);
     {
-        u32 p[7] = { 0x0871, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0 };
-        self_params(g_hinst, p, 7);
+        u32 p[11] = { 0x0871, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0, 0, 0, 0, 0 };
+        self_params(g_hinst, p, 11);
         EV_TOGGLE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
-        EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6];
+        EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; EV_MENU[0] = p[7]; EV_MENU[1] = p[8]; EV_MENU[2] = p[9]; g_tryb = p[10];
         n = scpy(b, "przycisk 0x"); n += whex(b + n, EV_TOGGLE, 3); n += scpy(b + n, " inne 0x"); n += whex(b + n, p[4], 3);
-        n += scpy(b + n, ",0x"); n += whex(b + n, p[5], 3); n += scpy(b + n, ",0x"); n += whex(b + n, p[6], 3); line(b, n);
+        n += scpy(b + n, ",0x"); n += whex(b + n, p[5], 3); n += scpy(b + n, ",0x"); n += whex(b + n, p[6], 3);
+        n += scpy(b + n, " menu 0x"); n += whex(b + n, p[7], 3); n += scpy(b + n, ",0x"); n += whex(b + n, p[8], 3);
+        n += scpy(b + n, ",0x"); n += whex(b + n, p[9], 3); n += scpy(b + n, " tryb "); n += wdec(b + n, p[10]); line(b, n);
     }
     u32 t0 = CE0(GetTickCount);
     int k = wczytaj_katalog();
@@ -613,11 +677,12 @@ static u32 worker(void *arg)
     u32 h = CE(CreateThread, 0, 0, U(keeper), 0, 0, 0);
     if (h) { CE(CeSetThreadPriority, h, 150); CE(CloseHandle, h); }
     if (!duok) return 0;
+    if (g_rec) siec_start();
     { u32 tr = CE0(GetTickCount); szukaj();
       cur = 0; fb = (volatile u16 *)(0xa0000000u | fbphys[0]); render(); g_front = fbphys[0]; cur = 1;
       n = scpy(b, "pierwszy obraz ms="); n += wdec(b + n, CE0(GetTickCount) - tr); n += scpy(b + n, " najblizsza 10m="); n += wdec(b + n, g_nb ? g_bd[0] : -1); line(b, n); }
-    g_ready = 1; g_want = 1;
-    u32 tpoz = CE0(GetTickCount), tzap = tpoz, wasvis = 0, nshow = 0;
+    g_ready = 1; g_want = !(g_tryb & 1);
+    u32 tpoz = CE0(GetTickCount), tzap = tpoz, wasvis = 0, nshow = 0, evr = g_evw;
     for (;;) {
         u32 now = CE0(GetTickCount);
         int redraw = 0;
@@ -638,6 +703,14 @@ static u32 worker(void *arg)
                 if (now - tzap >= 60000) { zapisz_poz(); tzap = now; }
             }
             redraw = 1;
+        }
+        if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) {   /* naciśnięcie z drugiej kopii (przycisk) */
+            if (g_cam) g_camhid ^= 1; else g_want ^= 1;
+        }
+        if (evr != g_evw) {                          /* zdarzenia do logu: po nich widać numer pozycji menu */
+            if (g_evw - evr > NEVL) evr = g_evw - NEVL;
+            while (evr != g_evw) { n = scpy(b, "zdarzenie 0x"); n += whex(b + n, g_evl[evr % NEVL], 4); line(b, n); evr++; }
+            lflush();
         }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "pokaz, najblizsza 10m="); n += wdec(b + n, g_nb ? g_bd[0] : -1); line(b, n); lflush(); }
         if (redraw && g_visible) {

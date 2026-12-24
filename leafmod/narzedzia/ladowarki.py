@@ -16,11 +16,12 @@ Polecenia:
   ladowarki.py test -o WBLAD.BIN                mały katalog testowy (okolice Krakowa)
 
 Format WBLAD.BIN (little-endian):
-  nagłówek 64 B: 'WBLD', u16 wersja=2, u16 rozmiar rekordu=24, u32 liczba, u32 offset rekordów,
+  nagłówek 64 B: 'WBLD', u16 wersja=3, u16 rozmiar rekordu=28, u32 liczba, u32 offset rekordów,
                  u32 offset napisów, u32 długość napisów, u32 filtr złączy, char[16] data, u32 z EIPA, u32 z Elocity
-  rekord 24 B:   i32 szer., i32 dł. (1/512 sekundy kątowej, jak OBJ_GpsInfo), u32 offset napisu,
+  rekord 28 B:   i32 szer., i32 dł. (1/512 sekundy kątowej, jak OBJ_GpsInfo), u32 offset napisu,
                  u16 kW CCS, u8 kW CHAdeMO, u8 kW AC, u8 złącza, u8 punkty, u8 źródło, u8 flagi,
-                 u16 cena AC, u16 cena DC (grosze za kWh, 0xffff = brak; stan z dnia pobrania)
+                 u16 cena AC, u16 cena DC (grosze za kWh, 0xffff = brak; stan z dnia pobrania),
+                 u32 id bazy EIPA (0 = stacja tylko z Elocity; do stanu na żywo)
   napisy:        UTF-8 "nazwa\\0operator\\0adres\\0" (tylko ASCII i polskie litery, jak czcionka ekranu)
 Złącza: 1 CHAdeMO, 2 CCS, 4 AC gniazdo Type 2, 8 AC z kablem Type 2, 16 AC Type 1.
 Źródło: 1 EIPA, 2 Elocity, 3 obie.  Flagi: 1 terminal płatniczy.
@@ -47,7 +48,7 @@ POLSKA = (49.0, 14.1, 54.9, 24.2)          # prostokąt: szer. min, dł. min, sz
 K_CHADEMO, K_CCS, K_AC_GN, K_AC_T2, K_AC_T1 = 1, 2, 4, 8, 16
 ZLACZA = {"chademo": K_CHADEMO, "ccs": K_CCS, "ac": K_AC_GN, "ac_t1": K_AC_T1, "ac_t2_kabel": K_AC_T2}
 JEDN = 1843200                             # 1/512" na stopień
-REC = struct.Struct("<iiIHBBBBBBHH")
+REC = struct.Struct("<iiIHBBBBBBHHI")
 BRAK_CENY = 0xffff
 DOM = os.path.join(os.path.expanduser("~"), "leaf", "ladowarki")
 PL = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
@@ -208,7 +209,7 @@ def stacja_eipa(p, d):
             kw["ac"] = min(mx, 43)
     return {"lat": float(p["latitude"]), "lon": float(p["longitude"]), "nazwa": czysc(nazwa),
             "operator": czysc(oper), "adres": czysc(adres), "zlacza": maska, "kw": kw, "punkty": punkty,
-            "zrodlo": 1, "flagi": 0, "ceny": dict(ceny)}
+            "zrodlo": 1, "flagi": 0, "ceny": dict(ceny), "eipa": int(p["id"])}
 
 
 # ------------------------------------------------------------------ Elocity
@@ -330,7 +331,7 @@ def stacje_elocity(j):
                     "operator": czysc(krotki_operator(c.get("operator_name"))),
                     "adres": czysc(", ".join(x for x in (ulica, a.get("city")) if x)),
                     "zlacza": maska, "kw": kw, "punkty": len(c.get("ports") or []), "zrodlo": 2,
-                    "flagi": 1 if c.get("has_terminal") else 0, "ceny": ceny})
+                    "flagi": 1 if c.get("has_terminal") else 0, "ceny": ceny, "eipa": 0})
     return out
 
 
@@ -488,6 +489,7 @@ def scal_bliskie(stacje, prog_m=30):
                         p = _wspolny_poczatek(w["nazwa"], t["nazwa"])
                         w["nazwa"] = p if len(p) >= 4 else (w["nazwa"] or t["nazwa"])
                     w["operator"] = w["operator"] or t["operator"]
+                    w["eipa"] = w.get("eipa") or t.get("eipa", 0)
         wynik.append(w)
     return wynik, len(zjedzone)
 
@@ -504,10 +506,11 @@ def zapisz_bin(stacje, sciezka, filtr=0, data=None):
         rek += REC.pack(round(s["lat"] * JEDN), round(s["lon"] * JEDN), off, min(65535, round(kw["ccs"])),
                         min(255, round(kw["cha"])), min(255, round(kw["ac"])), s["zlacza"] & 0xff,
                         min(255, s["punkty"]), s["zrodlo"], s["flagi"],
-                        *[BRAK_CENY if s["ceny"][r] is None else min(65534, round(s["ceny"][r] * 100)) for r in ("ac", "dc")])
+                        *[BRAK_CENY if s["ceny"][r] is None else min(65534, round(s["ceny"][r] * 100)) for r in ("ac", "dc")],
+                        s.get("eipa", 0))
     n_eipa = sum(1 for s in stacje if s["zrodlo"] & 1)
     n_elo = sum(1 for s in stacje if s["zrodlo"] == 2)
-    hdr = struct.pack("<4sHHIIIII16sII", b"WBLD", 2, REC.size, len(stacje), 64, 64 + len(rek), len(napisy),
+    hdr = struct.pack("<4sHHIIIII16sII", b"WBLD", 3, REC.size, len(stacje), 64, 64 + len(rek), len(napisy),
                       filtr, data, n_eipa, n_elo)
     hdr = hdr.ljust(64, b"\0")
     with open(sciezka, "wb") as f:
@@ -518,15 +521,16 @@ def zapisz_bin(stacje, sciezka, filtr=0, data=None):
 def czytaj_bin(sciezka):
     b = open(sciezka, "rb").read()
     mg, ver, rs, n, roff, soff, sl, filtr, data, ne, nl = struct.unpack_from("<4sHHIIIII16sII", b)
-    assert mg == b"WBLD" and ver == 2 and rs == REC.size
+    assert mg == b"WBLD" and ver == 3 and rs == REC.size
     out = []
     for i in range(n):
-        la, lo, so, kc, kh, ka, m, p, z, fl, ca, cd = REC.unpack_from(b, roff + i * rs)
+        la, lo, so, kc, kh, ka, m, p, z, fl, ca, cd, ei = REC.unpack_from(b, roff + i * rs)
         nz, op, ad = b[soff + so:].split(b"\0")[:3]
         out.append({"lat": la / JEDN, "lon": lo / JEDN, "nazwa": nz.decode(), "operator": op.decode(),
                     "adres": ad.decode(), "zlacza": m, "kw": {"ccs": kc, "cha": kh, "ac": ka}, "punkty": p,
                     "zrodlo": z, "flagi": fl,
-                    "ceny": {"ac": None if ca == BRAK_CENY else ca / 100, "dc": None if cd == BRAK_CENY else cd / 100}})
+                    "ceny": {"ac": None if ca == BRAK_CENY else ca / 100, "dc": None if cd == BRAK_CENY else cd / 100},
+                    "eipa": ei})
     return {"filtr": filtr, "data": data.rstrip(b"\0").decode(), "eipa": ne, "elocity": nl}, out
 
 
@@ -588,6 +592,8 @@ def main():
     a.add_argument("plik")
     a.add_argument("lat", type=float)
     a.add_argument("lon", type=float)
+    a = sub.add_parser("klucz", help="klucz API portalu Elocity do pliku (na kartę, do stanu na żywo)")
+    a.add_argument("-o", required=True)
     a = sub.add_parser("test")
     a.add_argument("-o", required=True)
     a.add_argument("--zlacza", default="")
@@ -601,10 +607,16 @@ def main():
         print(f"{len(st)} stacji, dane z {hdr['data']}, filtr {hdr['filtr']}")
         for d, s in najblizsze(st, a.lat, a.lon, hdr["filtr"]):
             print(f"{d / 1000:6.1f} km  {s['nazwa'] or s['operator']:<36.36} {s['adres']:<40.40} z={s['zlacza']} {s['kw']} {s['ceny']}")
+    elif a.cmd == "klucz":
+        e = Elocity()
+        fd = os.open(a.o, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(e.hdr["Api-Key"])
+        print(f"{a.o}: klucz zapisany (nie wypisuję go)")
     elif a.cmd == "test":
         st = [{"nazwa": n, "operator": o, "adres": ad, "lat": la, "lon": lo, "zlacza": m,
                "kw": {"cha": kc, "ccs": kcc, "ac": ka}, "punkty": 2, "zrodlo": 1, "flagi": 0,
-               "ceny": {"ac": 1.97 if ka else None, "dc": 2.49 if kc or kcc else None}}
+               "ceny": {"ac": 1.97 if ka else None, "dc": 2.49 if kc or kcc else None}, "eipa": 0}
               for n, o, ad, la, lo, m, kc, kcc, ka in TEST]
         filtr = 0
         for z in [z for z in a.zlacza.split(",") if z]:

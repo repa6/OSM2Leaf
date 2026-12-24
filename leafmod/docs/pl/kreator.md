@@ -44,6 +44,7 @@ Znane kłopoty obsłużone automatycznie:
    | Odblokowanie z menu | Ustawienia > Inne > „Odblokuj kartę SD z mapami” zamiast formatowania slotu A |
    | Samoblokada | karta sama blokuje się do auta przy pierwszym włożeniu (tryb aktualizacji) |
    | Alerty z HA | pasek z alertami z Home Assistanta, zobacz [alerty](alerty-ha.md) |
+   | Ładowarki zamiast fabrycznego wyszukiwania | Cel > Stacja ładowania i ZE > Stacje w pobliżu otwierają ekran „Ładowarki w pobliżu” (katalog EIPA + Elocity na karcie, stan na żywo przez modem); program startuje z karty, kreator pyta o złącza |
    | Zegar z GPS | poprawia datę z GPS cofniętą o 1024 tygodnie (radio myśli, że jest 2007): działają timery ładowania i klimatyzacji, daty w logach; tylko w RAM, z karty |
 
 5. **Skórka i język menu**: fabryczna, polska (kolory fabryczne), oliwkowa albo grafitowa (płaskie).

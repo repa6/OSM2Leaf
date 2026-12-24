@@ -1,5 +1,17 @@
 # Historia zmian / Changelog
 
+## 0.6.6 (2026-12-24)
+
+**PL**
+- Łatka „Ładowarki w pobliżu zamiast fabrycznego wyszukiwania”: Cel > Stacja ładowania i menu ZE > Stacje w pobliżu otwierają ekran ładowarek (zdarzenia `SK_SCT_CHARGING_STATION_CLICK`, `SK_SCT_CHARGE_SPOT_SHOW_CLICK`, sprawdzone w emulatorze). Program startuje z karty (`wb_start.dll` ładuje `wblad.dll`), przycisk nie jest potrzebny; jeśli jest, przełącza ten sam ekran.
+- Stan na żywo przez modem TCU i HTTPS (BearSSL 0.6 w programie na karcie, 16 certyfikatów głównych): EIPA (najbliższe bazy z wolnym punktem) i Elocity (stan portów), co 3 minuty przy otwartym ekranie; szczegóły stacji EIPA po dotknięciu (wolne i zajęte punkty, ceny teraz). TLS sprawdzony w emulatorze (klient i serwer w radiu, pełne uzgodnienie 0,9 s); z prawdziwymi serwerami sprawdza go `test_tls` na PC, połączenie przez modem tylko w aucie.
+- Katalog `WBLAD.BIN` w wersji 3 (id bazy EIPA). `narzedzia/ladowarki.py klucz`: klucz API portalu Elocity na kartę (`WBLAD.KEY`). `zrodla/test_tls.c`: ten sam kod TLS na PC. `mkpe.py` przyjmuje biblioteki `.a`.
+
+**EN**
+- Patch “Chargers nearby instead of the factory search”: Destination > Charging Station and ZE menu > Nearby Stations open the chargers screen (events `SK_SCT_CHARGING_STATION_CLICK`, `SK_SCT_CHARGE_SPOT_SHOW_CLICK`, checked in the emulator). The program starts from the card (`wb_start.dll` loads `wblad.dll`), no button needed; a button with this function toggles the same screen.
+- Live status over the TCU modem and HTTPS (BearSSL 0.6 in the card program, 16 root certificates): EIPA (nearest pools with a free point) and Elocity (port states), every 3 minutes while the screen is open; EIPA station details when touched (free and occupied points, current prices). TLS checked in the emulator (client and server on the unit, full handshake 0.9 s); `test_tls` checks it against the real servers on a PC, the modem connection only in the car.
+- Catalogue `WBLAD.BIN` version 3 (EIPA pool id). `narzedzia/ladowarki.py klucz`: the Elocity portal API key to the card (`WBLAD.KEY`). `zrodla/test_tls.c`: the same TLS code on a PC. `mkpe.py` accepts `.a` libraries.
+
 ## 0.6.5 (2026-12-24)
 
 **PL**

@@ -50,8 +50,11 @@ def main():
         BASE = a.base
     entry = a.entry or ('WinMainCRTStartup' if a.exe else 'DllMain')
     tmp = tempfile.mkdtemp(prefix='mkpe')
-    objs = []
+    objs, libs = [], []
     for s in a.src + [os.path.join(HERE, 'cecall.S')]:
+        if s.endswith('.a'):                        # biblioteka statyczna: linker bierze tylko potrzebne obiekty
+            libs.append(s)
+            continue
         o = os.path.join(tmp, os.path.basename(s) + '.o')
         run([GCC] + CFLAGS + a.cflag + ['-c', s, '-o', o])
         objs.append(o)
@@ -93,7 +96,7 @@ SECTIONS {
 }
 ''' % (entry, BASE + SALIGN))
     elf = os.path.join(tmp, 'out.elf')
-    run([GCC] + CFLAGS + ['-Wl,-q', '-Wl,--no-relax', '-T', lds, '-o', elf] + objs +
+    run([GCC] + CFLAGS + ['-Wl,-q', '-Wl,--no-relax', '-T', lds, '-o', elf] + objs + libs +
         [run([GCC, '-print-libgcc-file-name']).strip()])
     build_pe(elf, a.o, imps, entry, a.exe, a.export, a.dllname or os.path.basename(a.o))
 

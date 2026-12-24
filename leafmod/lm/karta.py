@@ -108,6 +108,14 @@ def przydziel(przyc):
     return sloty, site1, site2
 
 
+def wybor_zlaczy(stare):
+    stare = stare or ['chademo', 'ac', 'ac_t1']
+    return ui.wybor_wielu('Które złącza domyślnie pokazywać na ekranie ładowarek? (nic = wszystkie; na ekranie można je przełączać)\n'
+                          'Leaf ZE0 ładuje się z CHAdeMO i z AC: gniazdo Type 2 z własnym kablem Type 2-Type 1\n'
+                          'albo słupek z kablem Type 1. Kabel Type 2 przypięty do słupka do Leafa nie pasuje.',
+                          [(k, NAZWA_ZLACZ[k], k in stare) for k in ('chademo', 'ccs', 'ac', 'ac_t1', 'ac_t2_kabel')])
+
+
 def menu_przyciski(plan, Z):
     przyc = plan.setdefault('przyciski', {})
     dostepne = [k for k, _, _ in PRZYCISKI if ZG.ocena(Z, 'btn:' + k)[0] in ('pewne', 'mozliwe')]
@@ -166,12 +174,7 @@ def menu_przyciski(plan, Z):
                 continue
             przyc[w] = {'akcja': 'kanal', 'nr': int(nr)}
         elif a == 'ladowarki':
-            stare = (przyc.get(w) or {}).get('zlacza') or ['chademo', 'ac', 'ac_t1']
-            z = ui.wybor_wielu('Które złącza pokazywać na ekranie ładowarek? (nic = wszystkie)\n'
-                               'Leaf ZE0 ładuje się z CHAdeMO i z AC: gniazdo Type 2 z własnym kablem Type 2-Type 1\n'
-                               'albo słupek z kablem Type 1. Kabel Type 2 przypięty do słupka do Leafa nie pasuje.',
-                               [(k, NAZWA_ZLACZ[k], k in stare) for k in ('chademo', 'ccs', 'ac', 'ac_t1', 'ac_t2_kabel')])
-            przyc[w] = {'akcja': 'ladowarki', 'zlacza': z}
+            przyc[w] = {'akcja': 'ladowarki', 'zlacza': wybor_zlaczy((przyc.get(w) or {}).get('zlacza'))}
         else:
             przyc[w] = {'akcja': a}
 
@@ -190,6 +193,7 @@ LATKI = [
     ('samoblokada', 'Samoblokada karty do auta (raz, w trybie aktualizacji z menu serwisowego)', True),
     ('alerty', 'Alerty z Home Assistanta (startują same, pasek u góry ekranu; dane w leafmod-dane/alerty.json)', False),
     ('zegar', 'Zegar z GPS bez błędu 2007 (timery ładowania i klimatyzacji; tylko w RAM, z karty)', False),
+    ('ladowarki_menu', 'Ładowarki w pobliżu zamiast fabrycznego wyszukiwania (Cel > Stacja ładowania i ZE > Stacje w pobliżu)', False),
 ]
 SKORKI = [
     ('fabryczna', 'Fabryczna (bez zmian)', None),
@@ -270,6 +274,8 @@ def menu_latki(plan, Z):
         lt[k] = k in wyb
     if lt.get('lektor_en') and not lt.get('lektor'):
         lt['lektor'] = True
+    if lt.get('ladowarki_menu'):
+        lt['ladowarki_zlacza'] = wybor_zlaczy(lt.get('ladowarki_zlacza'))
     if lt.get('lektor'):
         lt['lektor_paczka'] = ui.wybor_jednego('Lektor (paczki robi i importuje narzedzia/lektor.py, zobacz docs/pl/lektor.md):',
                                                paczki_lektora(), lt.get('lektor_paczka', 'piper-gosia'))
@@ -574,7 +580,7 @@ def _przyciski(img, plan, log, Z):
     if any(a == 'doom' for a, _ in sloty.values()):
         _doom(img, log)
     lad = [v for v in przyc.values() if v.get('akcja') == 'ladowarki']
-    if lad:
+    if lad and not (plan.get('latki') or {}).get('ladowarki_menu'):      # przy menu katalog robi autostart
         _ladowarki(img, log, lad[0].get('zlacza') or [])
     if any(a == 'asystent' for a, _ in sloty.values()):
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], log=log, opis='łatka BT_MGR: AT+BVRA=1 (asystent)')
@@ -606,6 +612,14 @@ def _ladowarki(img, log, zlacza):
     env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
     im = '%s@@%d' % (img, off)
     K.run(['mcopy', '-o', '-i', im, plik, '::WBLAD.BIN'], log=log, env=env, opis='WBLAD.BIN (katalog ładowarek)')
+    # klucz API portalu Elocity (jest w stronie zaplac.elo.city): radio pyta Elocity o stan na żywo
+    kl = os.path.join(K.KARTY, 'tmp', 'WBLAD.KEY')
+    kod, _ = K.py(K.narzedzie('ladowarki.py'), 'klucz', '-o', kl, log=log, check=False, opis='klucz Elocity (stan na żywo)')
+    if kod or not os.path.exists(kl):
+        ui.uwaga('ładowarki: bez klucza Elocity stan na żywo tylko z EIPA')
+    else:
+        K.run(['mcopy', '-o', '-i', im, kl, '::WBLAD.KEY'], log=log, env=env, opis='WBLAD.KEY')
+        os.remove(kl)
     _, out = K.run(['mdir', '-b', '-i', im, '::'], log=log, env=env, opis='kontrola katalogu ładowarek')
     if 'wblad.bin' not in '\n'.join(out or []).lower():
         raise SystemExit('ładowarki: WBLAD.BIN nie trafił na kartę (zobacz log)')
@@ -636,7 +650,7 @@ def _doom(img, log):
 ALERTY_JSON = os.path.join(K.DANE, 'alerty.json')
 
 
-def _autostart(img, log, Z, alerty, zegar):
+def _autostart(img, log, Z, alerty, zegar, plan=None):
     """Autostart (leaf_hook --site auto): wba.dll = wb_start.dll, który rejestruje sterownik zegara
     (wbczas.dll) i ładuje alerty (wbalert.dll + wba.cfg). Po przyciskach: trampolina długiego TALK
     (vrlong) musi trafić na fabryczny handler, a autostart zajmuje jego dalszą część."""
@@ -648,6 +662,25 @@ def _autostart(img, log, Z, alerty, zegar):
     if zegar:
         put += ['WBCZAS.DLL=%s' % K.zasob('dll', 'wb_czas.dll')]
         co.append('zegar GPS')
+    lt = (plan or {}).get('latki') or {}
+    if lt.get('ladowarki_menu'):
+        # ekran ładowarek od startu w pamięci: przechwytuje Cel > Stacja ładowania; przycisk z tą funkcją
+        # (jeśli jest) ładuje drugą kopię, która tylko przełącza ekran pierwszej
+        A = Z['adresy']
+        zd = A.get('zdarzenia') or {}
+        przyc = (plan or {}).get('przyciski') or {}
+        inne = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if (v or {}).get('akcja') == 'bateria']
+        # Cel > Stacja ładowania, menu ZERO EMISSION > Stacje w pobliżu (sprawdzone w emulatorze na .181)
+        menu = [zd[k] for k in ('SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK') if zd.get(k)]
+        p = [0, A['EVH_IAT'], zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0, zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0]
+        p += (inne + [0, 0, 0])[:3] + (menu + [0, 0, 0])[:3] + [1]
+        tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
+        txt = os.path.join(tmp, 'WBLAD.TXT')
+        with open(txt, 'w') as f:
+            f.write(','.join('0x%x' % x for x in p) + '\r\n')
+        put += ['WBLAD.DLL=%s' % K.zasob('dll', 'wb_ladowarki.dll'), 'WBLAD.TXT=%s' % txt]
+        co.append('ładowarki w menu')
+        _ladowarki(img, log, lt.get('ladowarki_zlacza') or [])
     args = []
     for p in put:
         args += ['--put', p]
@@ -790,10 +823,11 @@ def zbuduj(plan):
     if plan.get('przyciski'):
         ui.naglowek('przyciski')
         _przyciski(dst, plan, log, Z)
-    if lt.get('alerty') or lt.get('zegar'):
+    if lt.get('alerty') or lt.get('zegar') or lt.get('ladowarki_menu'):
         ui.naglowek('start z karty: %s' % ', '.join(x for x, w in (('alerty z Home Assistanta', lt.get('alerty')),
-                                                                     ('zegar z GPS', lt.get('zegar'))) if w))
-        _autostart(dst, log, Z, lt.get('alerty'), lt.get('zegar'))
+                                                                     ('zegar z GPS', lt.get('zegar')),
+                                                                     ('ładowarki w menu', lt.get('ladowarki_menu'))) if w))
+        _autostart(dst, log, Z, lt.get('alerty'), lt.get('zegar'), dict(plan, latki=lt))
     if lt.get('samoblokada'):
         # ostatni krok: zmienia tylko dwa banki obrazu B (tryb aktualizacji), obraz A i mapa bez zmian
         ui.naglowek('samoblokada karty (obraz B)')
