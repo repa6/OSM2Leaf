@@ -396,7 +396,7 @@ def nagraj_klipy(s, zadania, wy, plik, raport):
                 e = f.exception()
                 if e:
                     print('  %s: %s' % (fut[f][0], e))
-                    if isinstance(e, (GG.Limit, SystemExit)) or 'HTTP 40' in str(e):
+                    if isinstance(e, (GG.Limit, SystemExit)) or 'HTTP 401' in str(e) or 'HTTP 403' in str(e):
                         stop.set()
     except KeyboardInterrupt:
         stop.set()
