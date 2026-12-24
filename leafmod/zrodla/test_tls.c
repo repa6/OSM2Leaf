@@ -1,6 +1,6 @@
 /* test_tls.c - ten sam kod TLS co w radiu (tls.c + BearSSL), uruchamiany na PC (Linux/WSL).
  * Sprawdza certyfikaty główne, szyfry i zapytania ekranu ładowarek:
- *   ./test_tls                       EIPA nearest + Elocity (klucz API z portalu, nie wypisywany)
+ *   KLUCZ=plik ./test_tls            EIPA nearest + Elocity (klucz API z pliku, nie wypisywany)
  *   ./test_tls HOST SCIEZKA          dowolne zapytanie
  * Budowa: zobacz budowa.sh (cc -I bearssl/inc ...). */
 #include <stdio.h>
@@ -51,14 +51,11 @@ int main(int argc, char **argv)
     if (argc == 3) return jedno(argv[1], argv[2], 0) < 0;
     jedno("eipa.udt.gov.pl", "/ajax/nearest/50.1210/19.7226/20", "X-Requested-With: XMLHttpRequest\r\nAccept: application/json\r\n");
     jedno("eipa.udt.gov.pl", "/ajax/pool_html/240", "X-Requested-With: XMLHttpRequest\r\nAccept: application/json\r\n");
-    /* klucz Elocity: z portalu, jak w kreatorze; nie wypisujemy go */
-    if (jedno("zaplac.elo.city", "/", 0) <= 0) return 1;
-    char *js = strstr(buf, "/assets/index-"); if (!js) { printf("brak skryptu portalu\n"); return 1; }
-    char p[128]; int k = 0; while (js[k] && js[k] != '"' && k < 120) { p[k] = js[k]; k++; } p[k] = 0;
-    int st, n = tls_get("zaplac.elo.city", p, 0, buf, sizeof buf, &st);
-    printf("skrypt portalu: %d B, HTTP %d\n", n, st);
-    char *a = strstr(buf, "API_KEY:\""); if (!a) { printf("brak klucza\n"); return 1; }
-    a += 9; char key[128]; k = 0; while (a[k] != '"' && k < 120) { key[k] = a[k]; k++; } key[k] = 0;
+    /* klucz Elocity: z pliku (narzedzia/ladowarki.py klucz -o PLIK), jak w radiu; nie wypisujemy go */
+    const char *kf = getenv("KLUCZ"); if (!kf) { printf("bez KLUCZ=plik: pomijam Elocity\n"); return 0; }
+    FILE *f = fopen(kf, "r"); if (!f) { printf("brak pliku klucza\n"); return 1; }
+    char key[128] = { 0 }; if (!fgets(key, sizeof key, f)) key[0] = 0; fclose(f);
+    int k = (int)strlen(key); while (k && (key[k - 1] == '\n' || key[k - 1] == '\r')) key[--k] = 0;
     char hdr[256]; snprintf(hdr, sizeof hdr, "Api-Key: %s\r\nAccept: application/json\r\n", key);
     memset(key, 0, sizeof key);
     jedno("api.elo.city", "/ad-hoc/chargers?fromLat=50.0300&fromLng=19.5800&toLat=50.2100&toLng=19.8600", hdr);

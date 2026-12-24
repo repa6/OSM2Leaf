@@ -11,6 +11,81 @@
 
 static br_ssl_client_context sc;
 static br_x509_minimal_context xc;
+
+/* Łańcuch w dowolnej kolejności: część serwerów (api.elo.city, cyber_Folks/Certum) wysyła certyfikat
+ * główny przed pośrednim, a BearSSL (x509_minimal) wymaga kolejności liść -> wystawca -> ...
+ * Ten moduł zbiera certyfikaty, układa je po DN wystawcy i podmiotu i dopiero wtedy podaje x509_minimal. */
+#define KO_MAX 6
+#define KO_BUF 12000
+typedef struct { const br_x509_class *vt; unsigned char buf[KO_BUF]; unsigned dl, n, off[KO_MAX], len[KO_MAX]; int za_duzo; const char *nazwa; } kolejnosc_t;
+static kolejnosc_t ko;
+static int der_el(const unsigned char *p, unsigned n, unsigned *nag, unsigned *dl)   /* znacznik + długość */
+{
+    if (n < 2) return 0;
+    unsigned l = p[1], h = 2;
+    if (l & 0x80) { unsigned k = l & 0x7f; if (k > 3 || n < 2 + k) return 0; l = 0; for (unsigned i = 0; i < k; i++) l = (l << 8) | p[2 + i]; h = 2 + k; }
+    if (h + l > n) return 0;
+    *nag = h; *dl = l; return 1;
+}
+static int dn_cert(const unsigned char *c, unsigned n, const unsigned char **wyst, unsigned *wl, const unsigned char **podm, unsigned *pl)
+{
+    unsigned h, l;
+    if (!der_el(c, n, &h, &l)) return 0;               /* Certificate */
+    c += h; n = l;
+    if (!der_el(c, n, &h, &l)) return 0;               /* tbsCertificate */
+    c += h; n = l;
+    const unsigned char *pola[7]; unsigned dl[7]; int k = 0;
+    while (n && k < 7) { if (!der_el(c, n, &h, &l)) return 0; pola[k] = c; dl[k] = h + l; k++; c += h + l; n -= h + l; }
+    int i = (k && pola[0][0] == 0xa0) ? 1 : 0;        /* [0] wersja */
+    if (k < i + 5) return 0;
+    *wyst = pola[i + 2]; *wl = dl[i + 2]; *podm = pola[i + 4]; *pl = dl[i + 4];
+    return 1;
+}
+static void ko_start_chain(const br_x509_class **ctx, const char *nazwa) { ko.dl = ko.n = 0; ko.za_duzo = 0; ko.nazwa = nazwa; }
+static void ko_start_cert(const br_x509_class **ctx, uint32_t len)
+{
+    if (ko.n >= KO_MAX || ko.dl + len > KO_BUF) { ko.za_duzo = 1; return; }
+    ko.off[ko.n] = ko.dl; ko.len[ko.n] = 0;
+}
+static void ko_append(const br_x509_class **ctx, const unsigned char *b, size_t len)
+{
+    if (ko.za_duzo || ko.n >= KO_MAX || ko.dl + len > KO_BUF) { ko.za_duzo = 1; return; }
+    for (size_t i = 0; i < len; i++) ko.buf[ko.dl + i] = b[i];
+    ko.dl += len; ko.len[ko.n] += len;
+}
+static void ko_end_cert(const br_x509_class **ctx) { if (!ko.za_duzo && ko.n < KO_MAX) ko.n++; }
+static int rowne(const unsigned char *a, unsigned al, const unsigned char *b, unsigned bl)
+{ if (al != bl) return 0; for (unsigned i = 0; i < al; i++) if (a[i] != b[i]) return 0; return 1; }
+static unsigned ko_end_chain(const br_x509_class **ctx)
+{
+    const br_x509_class **x = &xc.vtable;
+    if (ko.za_duzo || !ko.n) return BR_ERR_X509_LIMIT_EXCEEDED;
+    int kol[KO_MAX], uzyte[KO_MAX] = { 0 }, m = 0;
+    kol[m++] = 0; uzyte[0] = 1;                       /* liść zawsze pierwszy */
+    for (;;) {
+        const unsigned char *w, *p; unsigned wl, pl;
+        if (!dn_cert(ko.buf + ko.off[kol[m - 1]], ko.len[kol[m - 1]], &w, &wl, &p, &pl)) break;
+        if (rowne(w, wl, p, pl)) break;               /* podpisany sam przez siebie: koniec */
+        int nast = -1;
+        for (unsigned j = 1; j < ko.n; j++) {
+            const unsigned char *w2, *p2; unsigned wl2, pl2;
+            if (uzyte[j] || !dn_cert(ko.buf + ko.off[j], ko.len[j], &w2, &wl2, &p2, &pl2)) continue;
+            if (rowne(p2, pl2, w, wl)) { nast = j; break; }
+        }
+        if (nast < 0) break;
+        kol[m++] = nast; uzyte[nast] = 1;
+    }
+    (*x)->start_chain(x, ko.nazwa);
+    for (int i = 0; i < m; i++) {
+        (*x)->start_cert(x, ko.len[kol[i]]);
+        (*x)->append(x, ko.buf + ko.off[kol[i]], ko.len[kol[i]]);
+        (*x)->end_cert(x);
+    }
+    return (*x)->end_chain(x);
+}
+static const br_x509_pkey *ko_get_pkey(const br_x509_class *const *ctx, unsigned *usages)
+{ return xc.vtable->get_pkey(&xc.vtable, usages); }
+static const br_x509_class KO_VT = { sizeof(kolejnosc_t), ko_start_chain, ko_start_cert, ko_append, ko_end_cert, ko_end_chain, ko_get_pkey };
 static unsigned char iobuf[BR_SSL_BUFSIZE_BIDI];
 static br_sslio_context ioc;
 static int g_fd;
@@ -50,6 +125,8 @@ int tls_get(const char *host, const char *sciezka, const char *naglowki, char *o
     g_fd = siec_polacz(host, 443);
     if (g_fd < 0) return -1;
     br_ssl_client_init_full(&sc, &xc, TAs, TAs_NUM);
+    ko.vt = &KO_VT;
+    br_ssl_engine_set_x509(&sc.eng, &ko.vt);
     br_ssl_engine_set_buffer(&sc.eng, iobuf, sizeof iobuf, 1);
     { unsigned char los[48]; siec_losowe(los, sizeof los); br_ssl_engine_inject_entropy(&sc.eng, los, sizeof los); }
     { unsigned dni, sek; siec_czas(&dni, &sek); br_x509_minimal_set_time(&xc, dni, sek); }
