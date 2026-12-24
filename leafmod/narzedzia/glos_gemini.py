@@ -101,8 +101,9 @@ def klucz_cloud(a):
     try:
         from google.oauth2 import service_account
         import google.auth.transport.requests
-    except ImportError:
-        sys.exit('do konta serwisowego potrzebny google-auth: pip install google-auth (albo podaj CLOUD_TTS_KEY)')
+    except ImportError as e:
+        sys.exit('do konta serwisowego potrzebne google-auth i requests (brak: %s): '
+                 'uv pip install --python %s google-auth requests (albo podaj CLOUD_TTS_KEY)' % (e.name, sys.executable))
     cr = service_account.Credentials.from_service_account_info(
         info, scopes=['https://www.googleapis.com/auth/cloud-platform'])
     cr.refresh(google.auth.transport.requests.Request())
