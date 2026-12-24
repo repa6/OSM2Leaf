@@ -16,7 +16,11 @@ robione z przyciętej. --model v3 (domyślnie) ma według Resemble AI mniej taki
 Chatterbox dokłada do każdego nagrania niesłyszalny znak wodny (PerTh).
 
   glos_chatterbox.py [--klip 264] [--tekst "..."] [--probka nagranie.wav|piper:gosia] [--model v3]
-                     [--podejscia 3] [-o KATALOG]
+                     [--fraza 623+43] [--przerwa 150] [--podejscia 3] [-o KATALOG]
+
+Fraza: nawigacja skleja przy odtwarzaniu kilka komunikatów, np. "Za 200 metrów" (623 albo 1313)
+i "Fotoradar" (43). Dla każdego podejścia skrypt syntezuje osobno każdy klip frazy tym samym
+głosem, sklejając je jak radio, oraz całe zdanie naraz jako wzorzec.
 
 Wymaga osobnego venv z chatterbox-tts (torch z CUDA, kilka GB) - zobacz docs/pl/kreator.md.
 Model (ok. 3 GB) pobiera się raz z huggingface.co do ~/.cache/huggingface.
@@ -49,6 +53,8 @@ def main():
     ap.add_argument('--probka', action='append', default=[], help='wav z głosem do sklonowania (można kilka)')
     ap.add_argument('--podejscia', type=int, default=3)
     ap.add_argument('--model', default='v3', help='v3 (domyślnie, gdy pakiet go obsługuje) albo v2')
+    ap.add_argument('--fraza', action='append', help='komunikaty sklejane jak w radiu, np. 623+43 (domyślnie dla #264: 623+43 i 1313+43)')
+    ap.add_argument('--przerwa', type=int, default=150, help='ms ciszy między komunikatami frazy (nie zmierzone w radiu)')
     ap.add_argument('--cpu', action='store_true', help='bez GPU (bardzo wolno)')
     ap.add_argument('-o', '--wynik', default='/mnt/c/Users/wbiel/Downloads/navi leaf/glos/chatterbox')
     a = ap.parse_args()
@@ -109,12 +115,54 @@ def main():
             w.writeframes(array.array('h', pcm).tobytes())
         return nazwa
 
+    # frazy tak, jak skleja je nawigacja: komunikaty po kolei, w każdym klipy i pauzy z tabeli
+    frazy = [[int(x) for x in f.split('+')] for f in (a.fraza or (['623+43', '1313+43'] if a.klip == 264 else []))]
+    przerwa = [0] * (G.RATE * a.przerwa // 1000)
+
+    def sklej(klipy):
+        """klipy: {nr klipu: pcm 22 050 Hz po obróbce} -> lista (nazwa frazy, pcm)"""
+        out = []
+        for f in frazy:
+            pcm = []
+            for k, nr in enumerate(f):
+                if k:
+                    pcm += przerwa
+                for w in g.phrase(nr):
+                    if w & 0x80000000:
+                        pcm += [0] * (G.RATE * (w & 0xffff) // 1000)
+                    elif w:
+                        pcm += klipy[g.sound_index(w)]
+            out.append(('+'.join(map(str, f)), pcm))
+        return out
+
+    def kolejnosc(f):
+        return [g.sound_index(w) for nr in f for w in g.phrase(nr) if w and not w & 0x80000000]
+
+    def klipy_frazy():
+        return sorted({k for f in frazy for k in kolejnosc(f)})
+
+    def opis_frazy(nazwa, tekst_k):
+        f = [int(x) for x in nazwa.split('+')]
+        return ' · '.join(tekst_k(k) for k in kolejnosc(f))
+
+    def tekst_klipu(k):
+        return tekst if k == a.klip else (rows.get(k, ('', ''))[1] or rows.get(k, ('', ''))[0])
+
     wiersze = [('oryginał (EN, z karty)', en_txt, None, zapisz('oryginal-en.wav', g.pcm(a.klip), G.RATE), '')]
+    kf = klipy_frazy()
+    for nazwa, pcm in sklej({k: g.pcm(k) for k in kf}):
+        wiersze.append(('oryginał EN, fraza %s' % nazwa, opis_frazy(nazwa, lambda k: rows.get(k, ('', ''))[0]), None,
+                        zapisz('oryginal-en-%s.wav' % nazwa, pcm, G.RATE), 'tak gra radio po angielsku'))
     obecny = os.path.join(a.praca, 'wavs', '%03d.wav' % a.klip)
     if os.path.exists(obecny) and not a.tekst:
         pcm, sr = GP.czytaj_wav(obecny)
         wiersze.append(('obecny klip z kreatora (Piper gosia)', pl_txt, zapisz('obecny-surowy.wav', pcm, sr),
                         zapisz('obecny-radio.wav', jak_radio(pcm, sr), G.RATE), ''))
+    if frazy and all(os.path.exists(os.path.join(a.praca, 'wavs', '%03d.wav' % k)) for k in kf):
+        ob = {k: jak_radio(*GP.czytaj_wav(os.path.join(a.praca, 'wavs', '%03d.wav' % k))) for k in kf}
+        for nazwa, pcm in sklej(ob):
+            wiersze.append(('obecny Piper gosia, fraza %s' % nazwa, opis_frazy(nazwa, lambda k: rows[k][1]), None,
+                            zapisz('obecny-%s.wav' % nazwa, pcm, G.RATE), 'tak gra teraz (kreator)'))
 
     probki = []
     for p in a.probka:
@@ -133,29 +181,49 @@ def main():
         print('  ten pakiet chatterbox-tts zna tylko v2 (v3: pakiet z GitHuba, zobacz docs/pl/kreator.md)')
         m = ChatterboxMultilingualTTS.from_pretrained(device=dev)
     print('  gotowe w %.0f s (model %s)' % (time.monotonic() - t0, wersja))
+
+    def mow(txt, kw, seed):
+        torch.manual_seed(seed)
+        t0 = time.monotonic()
+        y = m.generate(txt, **kw).squeeze(0).cpu().numpy()
+        pcm = [max(-32768, min(32767, int(x * 32767))) for x in y]
+        return pcm, przytnij(pcm, m.sr, txt), time.monotonic() - t0
+
     glosy = [('wbudowany', None)] + probki
     for gn, probka in glosy:
         for wid, opis, ex, cfg, temp in WARIANTY:
             if wid == 'cfg0' and probka is None:
                 continue            # cfg 0 ma sens przy cudzej próbce
+            kw = dict(language_id='pl', exaggeration=ex, cfg_weight=cfg, temperature=temp)
+            if probka:
+                kw['audio_prompt_path'] = probka
             for n in range(a.podejscia):
-                torch.manual_seed(1000 + n)
-                t0 = time.monotonic()
-                kw = dict(language_id='pl', exaggeration=ex, cfg_weight=cfg, temperature=temp)
-                if probka:
-                    kw['audio_prompt_path'] = probka
-                wav = m.generate(tekst, **kw)
-                s = (time.monotonic() - t0)
-                y = wav.squeeze(0).cpu().numpy()
-                pcm = [max(-32768, min(32767, int(x * 32767))) for x in y]
                 base = '%s-%s-%d' % (gn, wid, n + 1)
-                ciety = przytnij(pcm, m.sr, tekst)
+                pcm, ciety, s = mow(tekst, kw, 1000 + n)
                 zapisz(base + '-surowy-caly.wav', pcm, m.sr)
                 wiersze.append(('%s · %s · %d' % (gn, wid, n + 1), opis, zapisz(base + '-surowy.wav', ciety, m.sr),
                                 zapisz(base + '-radio.wav', jak_radio(ciety, m.sr), G.RATE),
                                 '%s, %.1f s mowy (%.1f s bez przycięcia: %s-surowy-caly.wav), synteza %.1f s'
                                 % (wersja, len(ciety) / m.sr, len(pcm) / m.sr, base, s)))
-                print('  %s: %.1f s' % (base, s))
+                if frazy:
+                    # każdy klip osobno, tym samym głosem i ustawieniami, potem sklejenie jak w radiu
+                    kl = {}
+                    for k in kf:
+                        kl[k] = jak_radio(ciety, m.sr) if k == a.klip else jak_radio(mow(tekst_klipu(k), kw, 1000 + n)[1], m.sr)
+                    for nazwa, fp in sklej(kl):
+                        wiersze.append(('  ↳ fraza %s, sklejona z klipów' % nazwa, opis_frazy(nazwa, tekst_klipu),
+                                        None, zapisz('%s-fraza-%s.wav' % (base, nazwa), fp, G.RATE), 'tak zagra radio'))
+                    zdania = []
+                    for f in frazy:            # wzorzec: ten sam tekst jednym zdaniem (bez powtórzeń)
+                        c = ' '.join(tekst_klipu(k) for k in kolejnosc(f))
+                        if c not in zdania:
+                            zdania.append(c)
+                    for z, c in enumerate(zdania):
+                        _, cc, _ = mow(c, kw, 1000 + n)
+                        wiersze.append(('  ↳ całe zdanie naraz (wzorzec)', c, zapisz('%s-zdanie%d-surowy.wav' % (base, z), cc, m.sr),
+                                        zapisz('%s-zdanie%d-radio.wav' % (base, z), jak_radio(cc, m.sr), G.RATE),
+                                        'jak brzmiałoby bez sklejania'))
+                print('  %s' % base)
 
     t = ''.join('<tr><td>%s</td><td class="o">%s</td><td>%s</td><td>%s</td><td class="o">%s</td></tr>' % (
         html.escape(n), html.escape(o),
