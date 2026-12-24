@@ -1,2 +1,5 @@
 # Poprawki tekstów lektora (pierwszeństwo przed OSM2Leaf voice-pl.tsv) - klip<TAB>angielski<TAB>polski
+# 315, 341 (litera N): "en" blokuje filtr treści Google Cloud TTS, "enn" brzmi tak samo (24.12.2026)
 264	Speed camera	Fotoradar.
+315	N	enn
+341	N	enn
