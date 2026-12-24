@@ -120,4 +120,7 @@ uv pip install --python ~/leaf/cb-venv/bin/python chatterbox-tts
 ```
 
 `--probka`: 5–15 s czystej polskiej mowy jednej osoby; Chatterbox sklonuje ten głos. Bez próbki
-mówi wbudowanym głosem modelu. Każde nagranie ma niesłyszalny znak wodny (PerTh).
+mówi wbudowanym głosem modelu. `--probka piper:gosia` robi próbkę głosem Pipera (kobiecy głos).
+Każde nagranie ma niesłyszalny znak wodny (PerTh); moduł znaku wodnego potrzebuje `setuptools<81`.
+Model v3 (mniej dopowiedzeń po końcu zdania) jest w pakiecie z GitHuba:
+`uv pip install --python ~/leaf/cb-venv/bin/python "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git"`.

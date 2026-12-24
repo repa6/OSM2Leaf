@@ -121,4 +121,7 @@ uv pip install --python ~/leaf/cb-venv/bin/python chatterbox-tts
 ```
 
 `--probka`: 5–15 s of clean Polish speech by one person; Chatterbox clones that voice. Without a
-sample it speaks with the model's built-in voice. Every recording carries an inaudible watermark (PerTh).
+sample it speaks with the model's built-in voice. `--probka piper:gosia` makes the sample with Piper (a female
+voice). Every recording carries an inaudible watermark (PerTh); its module needs `setuptools<81`.
+Model v3 (fewer additions after the end of the sentence) is in the package from GitHub:
+`uv pip install --python ~/leaf/cb-venv/bin/python "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git"`.
