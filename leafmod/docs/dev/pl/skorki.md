@@ -29,3 +29,17 @@ Skrypty w `zrodla/skorka/` (narzędzia robocze, ze ścieżkami z maszyny autora)
 
 Turkusowy cień pod przyciskami menu mapy i niebieską ramkę zegara rysuje sam program nawigacji, nie
 skórka, więc są takie same we wszystkich skórkach.
+
+## Rodzaje POI (ICADM001)
+
+Listy rodzajów miejsc ciekawych nie są w skórce, tylko w danych mapy: `REFER001/ICADM001.DAT`
+(.cmp/.ind, zlib w blokach 64 KiB). Tabela ramek jak w ICODE: ramki rodzaju 0 to drzewa rodzajów,
+po jednej na język (2 angielski, 4 francuski, 5 niemiecki, 6 hiszpański, 7 włoski, 8 portugalski,
+10 holenderski), 63 rodzaje główne i 272 węzły, wiersz `>HHIHH` (długość | 0x8000 bez podlisty,
+długość nazwy, offset podlisty, liczba, kod) i nazwa w Latin-1. Kody (stacje 2 z sieciami 400–480,
+hotele 5 z sieciami 3500–3618, restauracje 6 z kuchniami 901–938) są wspólne dla języków.
+
+`narzedzia/poi_nazwy.py` przepisuje ramkę włoską (slot polskiego interfejsu) na polskie nazwy:
+kody, kolejność i nazwy sieci bez zmian, pozostałe ramki sprawdzane bajt w bajt. Polskie litery
+w miejscach symboli Latin-1 (`MAP_SLOTS['pl']` osm2clarion), gdy czcionka karty je ma
+(`map_font`), inaczej bez ogonków. Gdy ramka urośnie, kolejne przesuwa o sektory 0x800.

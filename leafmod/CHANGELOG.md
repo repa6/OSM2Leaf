@@ -1,5 +1,18 @@
 # Historia zmian / Changelog
 
+## 0.6.3 (2026-12-24)
+
+**PL**
+- Z polską skórką rodzaje miejsc ciekawych są po polsku (było po włosku: „BAR E PUB”, „SALONE DA TÈ”,
+  kuchnie restauracji): `narzedzia/poi_nazwy.py` przepisuje ramkę włoską w `REFER001/ICADM001.DAT`.
+  Polskie litery, gdy czcionka karty je ma (karta z profilem PL), inaczej bez ogonków.
+
+**EN**
+- With a Polish skin the points-of-interest categories are in Polish (they were Italian: “BAR E PUB”,
+  “SALONE DA TÈ”, restaurant cuisines): `narzedzia/poi_nazwy.py` rewrites the Italian frame in
+  `REFER001/ICADM001.DAT`. Polish letters when the card font has them (a card built with the PL
+  profile), plain letters otherwise.
+
 ## 0.6.2 (2026-12-24)
 
 **PL**

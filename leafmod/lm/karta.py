@@ -594,6 +594,16 @@ def zbuduj(plan):
     if lt.get('ikony'):
         ui.naglowek('ikony sieci')
         _ikony(dst, log)
+    if sk and info['skorka']:
+        # polski interfejs siedzi w slocie włoskim: rodzaje POI (z danych mapy, nie ze skórki) też po polsku
+        ui.naglowek('polskie nazwy rodzajów POI')
+        kod, _ = K.py(K.narzedzie('poi_nazwy.py'), dst, '--osm2clarion', K.ustawienia()['osm2clarion'], log=log,
+                      check=False, opis='rodzaje i kuchnie POI (ICADM001)')
+        if kod:
+            ui.uwaga('rodzaje POI zostają po włosku (zobacz log)')
+        else:
+            K.py(K.narzedzie('poi_nazwy.py'), dst, '--osm2clarion', K.ustawienia()['osm2clarion'], '--check', log=log,
+                 opis='kontrola rodzajów POI')
     if lt.get('stacje'):
         ui.naglowek('stacje paliw zawsze widoczne')
         kod, _ = K.py(_olt('landmark_kinds.py'), 'patch', dst, '--in-place', log=log, check=False, opis='łatka Navi.exe')

@@ -47,6 +47,8 @@ Known problems handled automatically:
    | HA alerts | a bar with Home Assistant alerts, see [alerts](ha-alerts.md) |
 
 5. **Skin and menu language**: factory, Polish (factory colours), olive or graphite (flat).
+   With a Polish skin the points-of-interest categories (Destination → Places of interest: categories
+   and restaurant cuisines) are in Polish too; chain names stay.
 6. **Boot animation**: factory, Leaf side view, leaf, witch, “how dare you”, or from your own drawing.
 
 The configuration is saved as a **plan** (`~/leaf/leafmod-dane/plany/NAME.json`) that can be

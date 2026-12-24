@@ -30,3 +30,18 @@ Scripts in `zrodla/skorka/` (working tools, with paths from the author's machine
 
 The turquoise shadow under the map menu buttons and the blue clock frame are drawn by the navigation
 program itself, not the skin, so they are the same in every skin.
+
+## POI categories (ICADM001)
+
+The points-of-interest category lists are not in the skin but in the map data:
+`REFER001/ICADM001.DAT` (.cmp/.ind, zlib in 64 KiB blocks). The frame table is as in ICODE: kind-0
+frames are category trees, one per language (2 English, 4 French, 5 German, 6 Spanish, 7 Italian,
+8 Portuguese, 10 Dutch), 63 top categories and 272 nodes, row `>HHIHH` (length | 0x8000 no sublist,
+name length, sublist offset, count, code) plus a Latin-1 name. The codes (petrol 2 with chains
+400–480, hotels 5 with chains 3500–3618, restaurants 6 with cuisines 901–938) are shared by all
+languages.
+
+`narzedzia/poi_nazwy.py` rewrites the Italian frame (the slot of the Polish UI) with Polish names:
+codes, order and chain names unchanged, the other frames checked byte for byte. Polish letters go
+into Latin-1 symbol slots (osm2clarion `MAP_SLOTS['pl']`) when the card font has them (`map_font`),
+otherwise plain letters. When the frame grows, the later frames move by 0x800 sectors.

@@ -46,6 +46,8 @@ Znane kłopoty obsłużone automatycznie:
    | Alerty z HA | pasek z alertami z Home Assistanta, zobacz [alerty](alerty-ha.md) |
 
 5. **Skórka i język menu**: fabryczna, polska (kolory fabryczne), oliwkowa albo grafitowa (płaskie).
+   Z polską skórką także rodzaje miejsc ciekawych (Cel → Miejsca ciekawe: kategorie i kuchnie
+   restauracji) są po polsku; nazwy sieci zostają.
 6. **Animacja startowa**: fabryczna, Leaf z boku, liść, wiedźma, „how dare you” albo z własnego rysunku.
 
 Konfiguracja zapisuje się jako **plan** (`~/leaf/leafmod-dane/plany/NAZWA.json`), który można
