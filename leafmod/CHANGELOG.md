@@ -7,12 +7,14 @@
   się łączy): nie dzwonią przez `grzecznosc` s (domyślnie 120) po zobaczeniu cudzego połączenia,
   odstępy mają losowe przesunięcie ±15%, po błędzie połączenia odstęp rośnie (do 30 min), pierwsze
   zapytanie po 90 s, a przy braku wpisu RAS log pokazuje urządzenia i połączenia RAS.
+- Kopiowanie obrazu karty pokazuje postęp co 0,1% w jednej linii, z MB/s i czasem do końca.
 
 **EN**
 - The alerts use the modem they share with CARWINGS more politely (Telema.exe creates the RAS entry and
   dials by itself): no dialling for `grzecznosc` s (default 120) after seeing a foreign connection, a
   random ±15% offset on the interval, a growing interval after dial errors (up to 30 min), the first
   request after 90 s, and the RAS devices and connections in the log when the RAS entry is missing.
+- Copying the card image shows progress every 0.1% on one line, with MB/s and the time left.
 
 ## 0.6.1 (2026-12-24)
 

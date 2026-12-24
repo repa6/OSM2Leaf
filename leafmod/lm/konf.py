@@ -169,23 +169,45 @@ def sha16(path):
 
 
 def kopia_rzadka(src, dst, opis=None):
-    """Kopia obrazu 8 GB (cp --sparse) z paskiem postępu."""
+    """Kopia obrazu 8 GB z zachowaniem dziur (puste bloki 4 MB są pomijane) i postępem co 0,1%
+    w jednej linii: procent, MB/s i szacowany czas do końca."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.exists(dst):
         os.remove(dst)
     opis = opis or 'kopiowanie %s' % os.path.basename(src)
-    total = os.path.getsize(src)
-    p = subprocess.Popen(['cp', '--sparse=always', src, dst])
-    t0, i = time.time(), 0
-    while p.poll() is None:
-        time.sleep(0.3)
-        i += 1
-        done = os.path.getsize(dst) if os.path.exists(dst) else 0
-        _linia('  %s %s  %s %s' % (_KR[i % len(_KR)], opis, _czas(time.time() - t0), pasek(done / total)))
-    _linia('  %s %s  %s' % ('✓' if p.returncode == 0 else '✗', opis, _czas(time.time() - t0)))
+    total = os.path.getsize(src) or 1
+    BS = 4 << 20
+    zero = bytes(BS)
+    t0 = t_ekran = time.time()
+    done, i = 0, 0
+    try:
+        with open(src, 'rb', buffering=0) as fi, open(dst, 'wb') as fo:
+            while True:
+                buf = fi.read(BS)
+                if not buf:
+                    break
+                if buf == zero[:len(buf)]:
+                    fo.seek(len(buf), 1)          # dziura w pliku docelowym
+                else:
+                    fo.write(buf)
+                done += len(buf)
+                now = time.time()
+                if now - t_ekran >= 0.25:
+                    t_ekran, i = now, i + 1
+                    dt = now - t0
+                    mbs = done / dt / 1e6 if dt > 0 else 0
+                    eta = (total - done) / (done / dt) if done and dt > 0 else 0
+                    _linia('  %s %s  %s %s  %.1f%%  %.0f MB/s  zostało %s' % (
+                        _KR[i % len(_KR)], opis, _czas(dt), pasek(done / total), done * 100.0 / total, mbs, _czas(eta)))
+            fo.truncate(total)
+            fo.flush()
+            os.fsync(fo.fileno())
+    except OSError as e:
+        _linia('  ✗ %s  %s' % (opis, _czas(time.time() - t0)))
+        sys.stdout.write('\n')
+        raise SystemExit('kopiowanie nie powiodło się: %s -> %s (%s)' % (src, dst, e))
+    _linia('  ✓ %s  %s' % (opis, _czas(time.time() - t0)))
     sys.stdout.write('\n')
-    if p.returncode:
-        raise SystemExit('kopiowanie nie powiodło się: %s -> %s' % (src, dst))
 
 
 def wolne_gb(path):
