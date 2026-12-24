@@ -31,7 +31,7 @@ static u32 MYPL = 5;                 /* w aucie widoczna jest tylko P5 (P6..P8 n
 static volatile u32 *IAT_EVENTHANDLER = (volatile u32 *)0x01cd81e4;   /* .181; inna wersja: 2. liczba w wbN.txt */
 static u32 EV_RANGE = 0x086a;
 /* kamera cofania (CAMERA_CC_ITR_VIDEO_SCREEN_ON/OFF_REAR, .181: 0x68/0x67): ekran znika przy wstecznym */
-static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067;   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
+static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3];   /* EV_INNE: przyciski innych ekranów na P5 (ładowarki): chowają ten ekran */   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
 #define RAM_LO 0x08000000u
 #define STRIDE 0x5c
 #define NREC 18
@@ -391,6 +391,8 @@ static void hook_evh(u32 ctx, u32 id)
         if (g_camhid) { g_camhid = 0; if (g_ready) g_want = 1; }
         if (g_ev) CE(EventModify, g_ev, 3);
     }
+    for (int i = 0; i < 3; i++)
+        if (EV_INNE[i] && id == EV_INNE[i] && id != EV_RANGE) { g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); } }
     if (id == EV_RANGE) {
         u32 t = CE0(GetTickCount);
         u32 acc = (t - g_lastacc > 400);         /* odbicia liczone od ostatniego PRZYJĘTEGO naciśnięcia */
@@ -408,6 +410,8 @@ static void install_hook(void)
     orig_evh = *IAT_EVENTHANDLER;
     char b[80]; int n;
     if (evh && orig_evh == evh) { *IAT_EVENTHANDLER = U(hook_evh); n = scpy(b, "hook ok"); }
+    else if (evh && orig_evh) {      /* slot podmienił już inny ekran (ładowarki): jego funkcja woła oryginał */
+        *IAT_EVENTHANDLER = U(hook_evh); n = scpy(b, "hook ok (za innym programem "); n += whex(b + n, orig_evh, 8); b[n++] = ')'; }
     else { n = scpy(b, "hook FAILED "); n += whex(b + n, orig_evh, 8); b[n++] = ' '; n += whex(b + n, evh, 8); orig_evh = 0; }
     line(b, n);
 }
@@ -425,7 +429,8 @@ static u32 worker(void *arg)
     u32 t0 = CE0(GetTickCount);
     g_tab = find_table();
     n = scpy(b, "table phys="); n += whex(b + n, g_tab, 8); n += scpy(b + n, " scan_ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
-    { u32 p[4] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067 }; self_params(g_hinst, p, 4); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3]; }
+    { u32 p[7] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0 }; self_params(g_hinst, p, 7); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
+      EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; }
     n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
     n = scpy(b, "camera events 0x"); n += whex(b + n, EV_CAMON, 3); n += scpy(b + n, " 0x"); n += whex(b + n, EV_CAMOFF, 3); line(b, n);
     install_hook();

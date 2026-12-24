@@ -24,7 +24,7 @@ PRZYCISK_ZDARZENIE = {'vr': 'SK_HWK_VR_SHORT_PRESS', 'vrlong': 'SK_HWK_VR_LONG_P
 NAZWY = {
     'btn:vr': 'przycisk TALK krótko', 'btn:vrlong': 'przycisk TALK przytrzymany',
     'btn:range': 'niebieski przycisk', 'btn:ev': 'przycisk ZERO EMISSION',
-    'akcja:bateria': 'ekran baterii + rejestrator CAN', 'akcja:kanal': 'kanał CARWINGS',
+    'akcja:bateria': 'ekran baterii + rejestrator CAN', 'akcja:ladowarki': 'ładowarki w pobliżu', 'akcja:kanal': 'kanał CARWINGS',
     'akcja:asystent': 'asystent głosowy telefonu', 'akcja:serwis': 'menu serwisowe',
     'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
@@ -71,6 +71,7 @@ def sprawdz(img):
 
     # akcje pod przyciskami
     O['akcja:bateria'] = tuple(zd) if A.get('EVH_IAT') else ('niemozliwe', 'nie znaleziono importu EventHandler')
+    O['akcja:ladowarki'] = O['akcja:bateria']     # ten sam przycisk i ekran; pozycja z OBJDLL (OBJ_GpsInfo_read)
     if zd[0] != 'niemozliwe' and not (A.get('stany') or {}).get('CWS_INFO_FAVORITE_CHANNEL_LIST_INI'):
         O['akcja:kanal'] = ('niemozliwe', 'brak stanu CWS_INFO_FAVORITE_CHANNEL_LIST_INI')
     else:

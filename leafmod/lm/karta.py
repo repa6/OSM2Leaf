@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from . import konf as K
 from . import mapy
@@ -26,6 +27,7 @@ PRZYCISKI = [
 AKCJE = [
     ('fabryczne', 'FABRYCZNE'),
     ('bateria', 'Ekran baterii + rejestrator CAN'),
+    ('ladowarki', 'Ładowarki w pobliżu (katalog stacji na karcie, bez HA i internetu)'),
     ('kanal', 'Kanał CARWINGS (ulubiony nr ...)'),
     ('asystent', 'Asystent głosowy telefonu (Siri / Google) - TEST'),
     ('serwis', 'Menu serwisowe (System Diagnostic Menu)'),
@@ -33,8 +35,10 @@ AKCJE = [
     ('sonda', 'Sonda diagnostyczna BT/USB (do testów)'),
     ('doom', 'DOOM (wersja shareware, sterowanie dotykiem; tylko na postoju)'),
 ]
-DLL = {'bateria': 'wb_leafspy.dll', 'kanal': 'wb_kanal.dll', 'sonda': 'wb_sonda.dll', 'asystent': 'wb_asystent.dll',
+DLL = {'bateria': 'wb_leafspy.dll', 'ladowarki': 'wb_ladowarki.dll', 'kanal': 'wb_kanal.dll', 'sonda': 'wb_sonda.dll', 'asystent': 'wb_asystent.dll',
        'serwis': 'wb_zdarzenie.dll', 'modem': 'wb_modem.dll', 'doom': 'wb_doom.dll'}
+NAZWA_ZLACZ = {'chademo': 'CHAdeMO', 'ccs': 'CCS', 'ac': 'AC gniazdo Type 2 (własny kabel)',
+               'ac_t1': 'AC z kablem Type 1', 'ac_t2_kabel': 'AC z kablem Type 2 (nie do Leafa ZE0)'}
 PARAM_TXT = {'serwis': '0x872,0xbaf'}     # zdarzenia ScreenState: MAP, potem SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK
 KROTKO = {'vr': 'TALK krótko (mapa)', 'vrlong': 'TALK przytrzymany (mapa)', 'range': 'niebieski (kierownica)',
           'ev': 'ZERO EMISSION (panel)'}
@@ -48,6 +52,9 @@ def opis_akcji(a):
         return 'kanał CARWINGS nr %s' % a.get('nr', '?')
     if a['akcja'] == 'bateria':
         return 'ekran baterii'
+    if a['akcja'] == 'ladowarki':
+        z = a.get('zlacza') or []
+        return 'ładowarki w pobliżu (%s)' % (', '.join(NAZWA_ZLACZ[x] for x in z) if z else 'wszystkie złącza')
     if a['akcja'] == 'sonda':
         return 'sonda diagnostyczna'
     if a['akcja'] == 'asystent':
@@ -67,14 +74,20 @@ def przydziel(przyc):
     bat = [k for k, v in act.items() if v['akcja'] == 'bateria']
     if len(bat) > 1:
         raise ValueError('ekran baterii może być pod jednym przyciskiem (jest pod: %s)' % ', '.join(bat))
+    lad = [k for k, v in act.items() if v['akcja'] == 'ladowarki']
+    if len(lad) > 1:
+        raise ValueError('ekran ładowarek może być pod jednym przyciskiem (jest pod: %s)' % ', '.join(lad))
+    if 'vrlong' in bat + lad:
+        raise ValueError('ekran baterii i ładowarek nie mogą być pod TALK przytrzymanym '
+                         '(ten przycisk nie przełącza ekranu)')
     ev = dict((k, e) for k, _, e in PRZYCISKI)
 
     def klucz(k):
         v = act[k]
         if v['akcja'] == 'kanal':
             return ('kanal', int(v['nr']))
-        if v['akcja'] == 'bateria':
-            return ('bateria', ev[k])
+        if v['akcja'] in ('bateria', 'ladowarki'):
+            return (v['akcja'], ev[k])
         return (v['akcja'], 0)
     sloty, site1, site2 = {}, [], []
     if 'vrlong' in act:
@@ -152,6 +165,13 @@ def menu_przyciski(plan, Z):
                 ui.info('Numer musi być od 1 do 99.')
                 continue
             przyc[w] = {'akcja': 'kanal', 'nr': int(nr)}
+        elif a == 'ladowarki':
+            stare = (przyc.get(w) or {}).get('zlacza') or ['chademo', 'ac', 'ac_t1']
+            z = ui.wybor_wielu('Które złącza pokazywać na ekranie ładowarek? (nic = wszystkie)\n'
+                               'Leaf ZE0 ładuje się z CHAdeMO i z AC: gniazdo Type 2 z własnym kablem Type 2-Type 1\n'
+                               'albo słupek z kablem Type 1. Kabel Type 2 przypięty do słupka do Leafa nie pasuje.',
+                               [(k, NAZWA_ZLACZ[k], k in stare) for k in ('chademo', 'ccs', 'ac', 'ac_t1', 'ac_t2_kabel')])
+            przyc[w] = {'akcja': 'ladowarki', 'zlacza': z}
         else:
             przyc[w] = {'akcja': a}
 
@@ -530,15 +550,19 @@ def _przyciski(img, plan, log, Z):
     flag = {'wb': '--dll', 'wb2': '--dll2', 'wb3': '--dll3'}
     for slot, (akcja, par) in sloty.items():
         args += [flag[slot], K.zasob('dll', DLL[akcja])]
-        if akcja in ('kanal', 'bateria') or akcja in PARAM_TXT:
+        if akcja in ('kanal', 'bateria', 'ladowarki') or akcja in PARAM_TXT:
             txt = os.path.join(tmp, slot.upper() + '.TXT')
             if akcja == 'kanal':
                 p = '%d,%d,0x%x' % (par, st['CWS_INFO_FAVORITE_CHANNEL_LIST_INI'], zd['SK_SCT_FAVORITE_LIST_CLICK'])
-            elif akcja == 'bateria':
-                przyc_bat = [k for k, v in przyc.items() if v.get('akcja') == 'bateria'][0]
-                p = '0x%x,0x%x,0x%x,0x%x' % (zd[ZG.PRZYCISK_ZDARZENIE[przyc_bat]], A['EVH_IAT'],
-                                              zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0,
-                                              zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0)
+            elif akcja in ('bateria', 'ladowarki'):
+                # zdarzenie własnego przycisku, slot IAT, kamera cofania, przyciski drugiego ekranu na P5
+                # (bateria <-> ładowarki): ich naciśnięcie chowa ten ekran, żeby oba nie walczyły o płaszczyznę
+                wlasny = [k for k, v in przyc.items() if v.get('akcja') == akcja][0]
+                drugi = 'ladowarki' if akcja == 'bateria' else 'bateria'
+                inne = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if v.get('akcja') == drugi]
+                p = ','.join('0x%x' % x for x in [zd[ZG.PRZYCISK_ZDARZENIE[wlasny]], A['EVH_IAT'],
+                                                   zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0,
+                                                   zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0] + inne[:3])
             elif akcja == 'serwis':
                 p = '0x%x,0x%x' % (zd['SK_HWK_MAP_CLICK'], zd['SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK'])
             else:
@@ -549,11 +573,42 @@ def _przyciski(img, plan, log, Z):
     K.py(*args, log=log, opis='łatka przycisków i programy na karcie')
     if any(a == 'doom' for a, _ in sloty.values()):
         _doom(img, log)
+    lad = [v for v in przyc.values() if v.get('akcja') == 'ladowarki']
+    if lad:
+        _ladowarki(img, log, lad[0].get('zlacza') or [])
     if any(a == 'asystent' for a, _ in sloty.values()):
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], log=log, opis='łatka BT_MGR: AT+BVRA=1 (asystent)')
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola łatki BT_MGR')
     K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', ','.join(sites), *(['--site2', ','.join(s2)] if s2 else []),
          log=log, opis='kontrola przycisków')
+
+
+def _ladowarki(img, log, zlacza):
+    """\\SystemSD\\WBLAD.BIN: katalog stacji (EIPA + Elocity) dla ekranu ładowarek. Dane pobierane raz dziennie
+    do leafmod-dane/ladowarki; bez internetu zostaje ostatni pobrany katalog."""
+    kat = os.path.join(K.DANE, 'ladowarki')
+    try:
+        swieze = time.time() - os.path.getmtime(os.path.join(kat, 'pobrano.txt')) < 86400
+    except OSError:
+        swieze = False
+    if not swieze:
+        kod, _ = K.py(K.narzedzie('ladowarki.py'), 'pobierz', '--katalog', kat, log=log, check=False,
+                      opis='pobieranie stacji (EIPA + Elocity, kilka minut)', zywo=True)
+        if kod:
+            if not os.path.exists(os.path.join(kat, 'datex_energy.xml')):
+                raise SystemExit('ładowarki: nie udało się pobrać katalogu stacji, a wcześniejszego nie ma (zobacz log)')
+            ui.uwaga('ładowarki: pobieranie nie wyszło, na kartę idzie katalog pobrany wcześniej')
+    plik = os.path.join(K.KARTY, 'tmp', 'WBLAD.BIN')
+    os.makedirs(os.path.dirname(plik), exist_ok=True)
+    K.py(K.narzedzie('ladowarki.py'), 'zbuduj', '-o', plik, '--katalog', kat, '--zlacza', ','.join(zlacza),
+         log=log, opis='katalog stacji na kartę', zywo=True)
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    im = '%s@@%d' % (img, off)
+    K.run(['mcopy', '-o', '-i', im, plik, '::WBLAD.BIN'], log=log, env=env, opis='WBLAD.BIN (katalog ładowarek)')
+    _, out = K.run(['mdir', '-b', '-i', im, '::'], log=log, env=env, opis='kontrola katalogu ładowarek')
+    if 'wblad.bin' not in '\n'.join(out or []).lower():
+        raise SystemExit('ładowarki: WBLAD.BIN nie trafił na kartę (zobacz log)')
 
 
 def _wbveup(img, log):

@@ -1,5 +1,15 @@
 # Historia zmian / Changelog
 
+## 0.6.4 (2026-12-24)
+
+**PL**
+- Nowa funkcja przycisku „Ładowarki w pobliżu”: 7 najbliższych stacji z odległością, kierunkiem, operatorem, adresem i złączami z mocą, bez Home Assistanta i bez internetu. Pozycja z GPS nawigacji (`OBJ_GpsInfo_read` z OBJDLL), katalog stacji na karcie (`WBLAD.BIN`) z EIPA (lista baz z mapy EIPA i ich szczegóły) i Elocity (także stacje, których w EIPA nie ma). Kreator pobiera dane raz dziennie (`narzedzia/ladowarki.py`), pyta o złącza (domyślnie CHAdeMO, AC z gniazdem Type 2, AC z kablem Type 1). Sprawdzone w emulatorze na pełnym katalogu (6092 stacje, wczytanie 0,12 s, wyszukanie i rysowanie 0,02 s), do potwierdzenia w aucie.
+- Ekran baterii: przycisk ekranu ładowarek go chowa (oba używają płaszczyzny P5) i działa także wtedy, gdy ekran ładowarek podmienił już slot EventHandler.
+
+**EN**
+- New button function “Chargers nearby”: the 7 nearest stations with distance, direction, operator, address and connectors with power, without Home Assistant and without internet. Position from the navigation GPS (`OBJ_GpsInfo_read` in OBJDLL), station catalogue on the card (`WBLAD.BIN`) from EIPA (the pool list of the EIPA map and pool details) and Elocity (including stations missing from EIPA). The wizard downloads the data once a day (`narzedzia/ladowarki.py`) and asks for connectors (default CHAdeMO, AC with a Type 2 socket, AC with a Type 1 cable). Checked in the emulator with the full catalogue (6092 stations, load 0.12 s, search and draw 0.02 s), to be confirmed in the car.
+- Battery screen: the chargers screen button hides it (both use plane P5), and it also works when the chargers screen has already taken the EventHandler slot.
+
 ## 0.6.3 (2026-12-24)
 
 **PL**

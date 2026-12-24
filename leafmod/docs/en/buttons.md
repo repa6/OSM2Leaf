@@ -14,13 +14,14 @@
 **Limit:** TALK short, blue and ZE together can have at most **two different** functions. Two buttons
 with the same function use one slot. TALK held has its own slot. The reason is technical: the code that
 loads programs from the card fits in Navi.exe in only two unused places (left over from the Japanese ETC
-system). The battery screen can be on one button only.
+system). The battery screen can be on one button only, and so can the chargers screen (neither on TALK held).
 
 ## Functions
 
 | Function | What it does | File on the card |
 | --- | --- | --- |
 | **Battery screen + CAN logger** | a mini LeafSpy on the navigation screen: SoC, GIDs, kWh, distance to LBW/VLBW, power, temperatures; press again to close. It disappears while the reversing camera picture is on (and comes back after reversing). Every second it writes changed CAN frames to `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **Chargers nearby** | the 7 nearest charging stations: straight-line distance and direction, name, operator, address, connectors with power (CHAdeMO in green). No Home Assistant and no internet: the wizard writes a station catalogue (EIPA + Elocity, about 6,000 stations, about 550 KB) to the card as `WBLAD.BIN`; the position comes from the navigation GPS (without a fix: the last saved one). Refreshes every 5 s. In the wizard you pick the connectors; for a Leaf ZE0: CHAdeMO, AC with a Type 2 socket (own cable) and AC with a Type 1 cable. A Type 2 cable tethered to the post does not fit a ZE0. The battery screen button hides this screen and the other way round. No free/occupied status and no prices: that needs a connection over the modem and TLS (planned) | `wb_ladowarki.dll` |
 | **CARWINGS channel N** | opens favourite channel N (Information > Favourite Channels), e.g. an OpenCARWINGS channel | `wb_kanal.dll` |
 | **Phone voice assistant** | sends `AT+BVRA=1` to the phone, the standard hands-free command that wakes the assistant (Siri, Gemini) | `wb_asystent.dll` + BT_MGR patch |
 | **Service menu** | System Diagnostic Menu in one press instead of MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |
@@ -48,6 +49,7 @@ charges data outside a bundle.
 | `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programs loaded by buttons (`WB3` always by TALK held) |
 | `WB.TXT`, `WB2.TXT`, `WB3.TXT` | program parameters: channel number, event numbers, memory address (written by the wizard) |
 | `WB_CAN.TXT` | battery screen and CAN logger log |
+| `WBLAD.BIN`, `WBLAD.POS`, `WBLAD.LOG` | station catalogue, last GPS position and chargers screen log |
 | `WB.LOG` etc. | logs of the channel, assistant and probes |
 | `WBSONDA.TXT` | BT/USB probe output |
 | `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | HA alerts (autostart), configuration, log, start counter |

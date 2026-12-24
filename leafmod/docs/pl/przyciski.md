@@ -14,13 +14,14 @@
 **Ograniczenie:** TALK krótko, niebieski i ZE mogą mieć razem najwyżej **dwie różne** funkcje.
 Dwa przyciski z tą samą funkcją zajmują jedno miejsce. TALK przytrzymany ma osobne miejsce.
 Powód jest techniczny: kod wywołujący programy z karty mieści się w Navi.exe tylko w dwóch
-nieużywanych fragmentach (po japońskim systemie ETC). Ekran baterii może być tylko pod jednym przyciskiem.
+nieużywanych fragmentach (po japońskim systemie ETC). Ekran baterii może być tylko pod jednym przyciskiem, ekran ładowarek też (i żaden z nich nie pod TALK przytrzymanym).
 
 ## Funkcje
 
 | Funkcja | Co robi | Plik na karcie |
 | --- | --- | --- |
 | **Ekran baterii + rejestrator CAN** | mini-LeafSpy na ekranie nawigacji: SoC, GID, kWh, zapas do LBW/VLBW, moc, temperatury; ponowne naciśnięcie zamyka. Znika, gdy włącza się obraz z kamery cofania (wraca po cofaniu). Co sekundę zapisuje zmienione ramki CAN do `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **Ładowarki w pobliżu** | 7 najbliższych stacji ładowania: odległość w linii prostej i kierunek, nazwa, operator, adres, złącza z mocą (CHAdeMO na zielono). Bez Home Assistanta i bez internetu: katalog stacji (EIPA + Elocity, ok. 6 tys. stacji, ok. 550 KB) kreator zapisuje na kartę jako `WBLAD.BIN`, pozycja z GPS nawigacji (bez sygnału: ostatnia zapamiętana). Odświeża się co 5 s. W kreatorze wybierasz złącza; dla Leafa ZE0: CHAdeMO, AC z gniazdem Type 2 (własny kabel) i AC z kablem Type 1. Kabel Type 2 przypięty do słupka do ZE0 nie pasuje. Przycisk ekranu baterii chowa ten ekran i odwrotnie. Bez stanu wolny/zajęty i cen: to wymaga połączenia przez modem i TLS (w planach) | `wb_ladowarki.dll` |
 | **Kanał CARWINGS nr N** | otwiera ulubiony kanał N (Information > Favourite Channels), np. kanał z OpenCARWINGS | `wb_kanal.dll` |
 | **Asystent głosowy telefonu** | wysyła do telefonu `AT+BVRA=1`, standardową komendę zestawu głośnomówiącego, która budzi asystenta (Siri, Gemini) | `wb_asystent.dll` + łatka BT_MGR |
 | **Menu serwisowe** | System Diagnostic Menu jednym przyciskiem, zamiast MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |
@@ -48,6 +49,7 @@ rozlicza transfer poza pakietem.
 | `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programy ładowane przez przyciski (`WB3` zawsze przez TALK przytrzymany) |
 | `WB.TXT`, `WB2.TXT`, `WB3.TXT` | parametry programu: numer kanału, numery zdarzeń, adres w pamięci (zapisuje kreator) |
 | `WB_CAN.TXT` | log ekranu baterii i rejestratora CAN |
+| `WBLAD.BIN`, `WBLAD.POS`, `WBLAD.LOG` | katalog stacji, ostatnia pozycja GPS i log ekranu ładowarek |
 | `WB.LOG` itd. | logi kanału, asystenta, sondy |
 | `WBSONDA.TXT` | wynik sondy BT/USB |
 | `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | alerty z HA (autostart), konfiguracja, log, licznik startów |

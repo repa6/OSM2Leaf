@@ -62,6 +62,14 @@ The battery screen **listens** to events: it replaces the IAT slot of `EventHand
 (`VirtualProtect` + write) with its own function, which toggles the screen on the button's event and
 calls the original.
 
+## Car position
+
+`OBJDLL.dll` in the Navi.exe process: `OBJ_GpsInfo_getObjID(&id, 0)`, then `OBJ_GpsInfo_read(id, buffer44)`.
+Word 0 is the state (3 = position from the receiver), words 2 and 3 are latitude and longitude in 1/512
+arc-second (degrees × 1,843,200; checked in the emulator: 50.0617° → 92,273,725). `OBJ_CarPos_read` (36 B)
+gives the map-matched position in other units (not decoded). The chargers screen (`ladowarki.c`) uses it;
+the station catalogue is made by `narzedzia/ladowarki.py` (format described in the file header).
+
 ## CAN data
 
 `Vehicle.exe` keeps a “last frame of each ID” table (records every `0x5c` B: `id`, `valid`, `data[8]`…).

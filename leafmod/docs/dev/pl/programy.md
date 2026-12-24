@@ -60,6 +60,14 @@ Program może wysłać zdarzenie tak, jakby przyszło z ekranu, np. menu serwiso
 Ekran baterii **podsłuchuje** zdarzenia: podmienia slot IAT `EventHandler` w ScreenStateCC
 (`VirtualProtect` + zapis) na własną funkcję, która przełącza ekran po zdarzeniu przycisku i woła oryginał.
 
+## Pozycja auta
+
+`OBJDLL.dll` w procesie Navi.exe: `OBJ_GpsInfo_getObjID(&id, 0)`, potem `OBJ_GpsInfo_read(id, bufor44)`.
+Słowo 0 to stan (3 = pozycja z odbiornika), słowa 2 i 3 to szerokość i długość w 1/512 sekundy kątowej
+(stopnie × 1 843 200; sprawdzone w emulatorze: 50,0617° → 92 273 725). `OBJ_CarPos_read` (36 B) daje
+pozycję dopasowaną do mapy w innych jednostkach (nierozszyfrowane). Używa tego ekran ładowarek
+(`ladowarki.c`), katalog stacji robi `narzedzia/ladowarki.py` (format opisany w nagłówku pliku).
+
 ## Dane CAN
 
 `Vehicle.exe` trzyma tabelę „ostatnia ramka każdego ID” (rekordy co `0x5c` B: `id`, `valid`, `data[8]`…).
