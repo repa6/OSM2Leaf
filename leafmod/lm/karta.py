@@ -550,9 +550,9 @@ def _alerty(img, log, Z):
     tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
     cfg = os.path.join(tmp, 'WBA.CFG')
     with open(cfg, 'w') as f:
-        f.write('host=%s\r\nport=%d\r\nsciezka=%s\r\nklucz=%s\r\nco_ile=%d\r\nstart=%d\r\n' % (
+        f.write('host=%s\r\nport=%d\r\nsciezka=%s\r\nklucz=%s\r\nco_ile=%d\r\nstart=%d\r\ngrzecznosc=%d\r\n' % (
             c['host'], int(c.get('port', 80)), c.get('sciezka', '/api/leaf_alerty/p'), c['klucz'].lower(),
-            int(c.get('co_ile', 180)), int(c.get('start', 60))))
+            int(c.get('co_ile', 180)), int(c.get('start', 90)), int(c.get('grzecznosc', 120))))
     os.chmod(cfg, 0o600)
     K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--site', 'auto', '--dlla', K.zasob('dll', 'wb_alerty.dll'),
          '--put', 'WBA.CFG=%s' % cfg, log=log, opis='autostart + wba.dll + wba.cfg (%s:%s)' % (c['host'], c.get('port', 80)))

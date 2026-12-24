@@ -62,6 +62,17 @@ Port łatki OSM2Leaf `ze0_mapcard_unlock.py` (cel .158) na .181. Pozycja Ustawie
 3. `0x4ddd5a` `tst r2,r2` → `clrt`,
 4. `0x4ddd6e` → `bra 0x4ddd94; nop`: po `CLR_PWD` pomija zerowanie i formatowanie.
 
+**`--veup`** (tylko .181, kreator dodaje je przy samoblokadzie): zmiana 4 jest inna. W miejscu
+pominiętego kodu (`0x4ddd6e`) jest `r4 = ścieżka; jsr LoadLibraryW` (import Navi.exe `0x53ac34`) i
+`bra 0x4ddd94` z `r0 = 1`. Ścieżka `L"\\SystemSD\\wbveup.dll"` leży pod `0x55d500`, w końcówce strony
+`.text` za `vsize` (`0x55d40a`): strona jest mapowana, kod jej nie używa. `wbveup.dll` (źródło
+`zrodla/veup.c`) robi to samo, co fabryczny kod NaviSetCC (`0x2e47e8c`, `0x2e47edc`, `0x2e482d2`):
+czyta blok 66 przez `FMD1:` (`0x80112000`), sprawdza nagłówek `VEUP`, ustawia słowo `+0x10 = 0x005A`,
+sumę bajtów `0..0xFF` jako u16 pod `+0x100`, kasuje blok (`0x8011200c`, `{66, 1}`), zapisuje `0x102` B
+(`0x80112004`, `{66, 0x102, bufor, &dł}`) i porównuje po ponownym odczycie. Funkcji NaviSetCC nie woła,
+bo NaviSetCC działa w innym procesie niż Navi.exe. Sprawdzone w emulatorze: zmienia się tylko blok
+`0x3b0000`, kolejny start idzie w tryb aktualizacji, samoblokada zamyka go sama.
+
 Napis „Odblokuj kartę SD z mapami” wstawia `narzedzia/skn_teksty.py` do skórki (silnik OSM2Leaf
 `aui_translate.py`; w .181 tablica tekstów leży pod innym adresem niż w .158, więc jest wyszukiwana).
 
@@ -70,11 +81,14 @@ Napis „Odblokuj kartę SD z mapami” wstawia `narzedzia/skn_teksty.py` do sk�
 Narzędzie OSM2Leaf zamienia `PRGUpdate.exe` w obu bankach obrazu B na `wblock.exe` (źródło
 `zrodla/wblock.c`, port MapCardLock z OSM2Leaf). Program w trybie aktualizacji:
 
-1. wyłącza tryb aktualizacji (`CApi_SetBootMode(0)`),
-2. czyta PIN (`FMD1:` IOCTL `0x80112000`, blok 5, `+0x100`, 16 B, tak samo jak LeafSDTools),
-3. jeśli karta nie ma hasła: po 10 s `SET_PWD` na `DSK1:` i sprawdzenie. Karty z hasłem nie zmienia,
-4. przycisk RESTART leży nad fabrycznym „Yes” programu UpdateMng, który kasuje rekord VEUP
-   (`0x5A` → `0xFFFF`) i restartuje radio.
+1. wywołuje `CApi_SetBootMode(0)` (w aucie to nie wystarcza, patrz punkt 5),
+2. czeka do 20 s, aż pojawi się `DSK1:` (za wczesne sprawdzenie brało zablokowaną kartę za kartę bez hasła),
+3. czyta PIN (`FMD1:` IOCTL `0x80112000`, blok 5, `+0x100`, 16 B, tak samo jak LeafSDTools),
+4. jeśli karta nie ma hasła: po 10 s `SET_PWD` na `DSK1:` i sprawdzenie. Karty z hasłem nie zmienia,
+5. przycisk RESTART leży nad fabrycznym „Yes” programu UpdateMng, który kasuje rekord VEUP
+   (`0x5A` → `0xFFFF`) i restartuje radio. Po 8 s program sam wysyła ten dotyk, tak jak kepdrv:
+   `WM_LBUTTONDOWN/UP` z punktem `(269, 391)` do okna klasy `AUIAPP`. UpdateMng nie ma własnego okna,
+   a `mouse_event` do niego nie dociera.
 
 PIN nie trafia na ekran, do logu ani na kartę.
 
@@ -97,7 +111,7 @@ Kreator zapisuje obok programu plik `WBn.TXT` (liczby po przecinku, dziesiętnie
 | Program | Parametry |
 | --- | --- |
 | `wb_kanal.dll` | numer kanału, stan `CWS_INFO_FAVORITE_CHANNEL_LIST_INI` (114), zdarzenie `SK_SCT_FAVORITE_LIST_CLICK` (`0x9b2`) |
-| `wb_leafspy.dll` | zdarzenie przycisku przełączającego ekran (np. `0x86a`), slot IAT `EventHandler` (`0x01cd81e4`) |
+| `wb_leafspy.dll` | zdarzenie przycisku przełączającego ekran (np. `0x86a`), slot IAT `EventHandler` (`0x01cd81e4`), zdarzenia włączenia i wyłączenia kamery cofania (`0x68`, `0x67`; przy kamerze ekran znika) |
 | `wb_zdarzenie.dll` | lista zdarzeń do wysłania: `SK_HWK_MAP_CLICK` (`0x872`), `SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK` (`0xbaf`) |
 
 Wartości w nawiasach dotyczą .181. Na innej wersji kreator wpisuje numery znalezione po nazwach

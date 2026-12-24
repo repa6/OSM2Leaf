@@ -20,7 +20,7 @@ system). The battery screen can be on one button only.
 
 | Function | What it does | File on the card |
 | --- | --- | --- |
-| **Battery screen + CAN logger** | a mini LeafSpy on the navigation screen: SoC, GIDs, kWh, distance to LBW/VLBW, power, temperatures; press again to close. Every second it writes changed CAN frames to `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **Battery screen + CAN logger** | a mini LeafSpy on the navigation screen: SoC, GIDs, kWh, distance to LBW/VLBW, power, temperatures; press again to close. It disappears while the reversing camera picture is on (and comes back after reversing). Every second it writes changed CAN frames to `WB_CAN.TXT` | `wb_leafspy.dll` |
 | **CARWINGS channel N** | opens favourite channel N (Information > Favourite Channels), e.g. an OpenCARWINGS channel | `wb_kanal.dll` |
 | **Phone voice assistant** | sends `AT+BVRA=1` to the phone, the standard hands-free command that wakes the assistant (Siri, Gemini) | `wb_asystent.dll` + BT_MGR patch |
 | **Service menu** | System Diagnostic Menu in one press instead of MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |

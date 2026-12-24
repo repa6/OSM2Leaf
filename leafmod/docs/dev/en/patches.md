@@ -64,6 +64,18 @@ A port of OSM2Leaf's `ze0_mapcard_unlock.py` (target .158) to .181. The Settings
 3. `0x4ddd5a` `tst r2,r2` → `clrt`,
 4. `0x4ddd6e` → `bra 0x4ddd94; nop`: after `CLR_PWD` skip zeroing and formatting.
 
+**`--veup`** (.181 only; the wizard adds it with the self-lock): edit 4 is different. In the skipped
+code (`0x4ddd6e`) there is `r4 = path; jsr LoadLibraryW` (Navi.exe import `0x53ac34`) and
+`bra 0x4ddd94` with `r0 = 1`. The path `L"\\SystemSD\\wbveup.dll"` lies at `0x55d500`, in the tail of the
+`.text` page past `vsize` (`0x55d40a`): the page is mapped, the code does not use it. `wbveup.dll`
+(source `zrodla/veup.c`) does what the factory NaviSetCC code does (`0x2e47e8c`, `0x2e47edc`,
+`0x2e482d2`): reads block 66 through `FMD1:` (`0x80112000`), checks the `VEUP` header, sets the word
+`+0x10 = 0x005A`, the byte sum of `0..0xFF` as u16 at `+0x100`, erases the block (`0x8011200c`,
+`{66, 1}`), writes `0x102` B (`0x80112004`, `{66, 0x102, buffer, &len}`) and compares after reading it
+back. It does not call NaviSetCC's functions, because NaviSetCC runs in another process than Navi.exe.
+Checked in the emulator: only block `0x3b0000` changes, the next start goes into update mode, and the
+self-lock closes it by itself.
+
 The text “Unlock Map SD Card” (Polish: “Odblokuj kartę SD z mapami”) is written into the skin by
 `narzedzia/skn_teksty.py` (OSM2Leaf's `aui_translate.py` engine; in .181 the text table is at a different
 address than in .158, so it is searched for).
@@ -73,12 +85,15 @@ address than in .158, so it is searched for).
 The OSM2Leaf tool replaces `PRGUpdate.exe` in both image B banks with `wblock.exe` (source
 `zrodla/wblock.c`, a port of OSM2Leaf's MapCardLock). In update mode the program:
 
-1. switches update mode off (`CApi_SetBootMode(0)`),
-2. reads the PIN (`FMD1:` IOCTL `0x80112000`, block 5, `+0x100`, 16 B, like LeafSDTools),
-3. if the card has no password: after 10 s `SET_PWD` on `DSK1:` and a check. A card with a password is
+1. calls `CApi_SetBootMode(0)` (in the car this is not enough, see step 5),
+2. waits up to 20 s for `DSK1:` to appear (checking too early took a locked card for one without a password),
+3. reads the PIN (`FMD1:` IOCTL `0x80112000`, block 5, `+0x100`, 16 B, like LeafSDTools),
+4. if the card has no password: after 10 s `SET_PWD` on `DSK1:` and a check. A card with a password is
    left alone,
-4. the RESTART button lies over the factory “Yes” of the UpdateMng program, which clears the VEUP record
-   (`0x5A` → `0xFFFF`) and restarts the unit.
+5. the RESTART button lies over the factory “Yes” of the UpdateMng program, which clears the VEUP record
+   (`0x5A` → `0xFFFF`) and restarts the unit. After 8 s the program sends that touch itself, the way
+   kepdrv does: `WM_LBUTTONDOWN/UP` at `(269, 391)` to the window of class `AUIAPP`. UpdateMng has no
+   window of its own, and `mouse_event` does not reach it.
 
 The PIN never goes to the screen, a log or the card.
 
@@ -101,7 +116,7 @@ The wizard writes a `WBn.TXT` file next to each program (comma-separated numbers
 | Program | Parameters |
 | --- | --- |
 | `wb_kanal.dll` | channel number, state `CWS_INFO_FAVORITE_CHANNEL_LIST_INI` (114), event `SK_SCT_FAVORITE_LIST_CLICK` (`0x9b2`) |
-| `wb_leafspy.dll` | event of the button that toggles the screen (e.g. `0x86a`), IAT slot of `EventHandler` (`0x01cd81e4`) |
+| `wb_leafspy.dll` | event of the button that toggles the screen (e.g. `0x86a`), IAT slot of `EventHandler` (`0x01cd81e4`), reversing camera on/off events (`0x68`, `0x67`; the screen hides while the camera is shown) |
 | `wb_zdarzenie.dll` | list of events to send: `SK_HWK_MAP_CLICK` (`0x872`), `SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK` (`0xbaf`) |
 
 The values in brackets are for .181. On another version the wizard writes the numbers found by event

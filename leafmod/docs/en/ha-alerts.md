@@ -67,10 +67,11 @@ File `~/leaf/leafmod-dane/alerty.json`:
 
 ```json
 {"host": "your.domain", "port": 80, "sciezka": "/api/leaf_alerty/p",
- "klucz": "SAME_KEY_AS_IN_HA", "co_ile": 180, "start": 60}
+ "klucz": "SAME_KEY_AS_IN_HA", "co_ile": 180, "start": 90}
 ```
 
-`co_ile` is the interval between requests in seconds, and `start` is the delay of the first request after
+`co_ile` is the interval between requests in seconds; the optional `grzecznosc` (default 120 s) is how long
+the program does not dial after it has seen a CARWINGS connection (see below); and `start` (default 90 s) is the delay of the first request after
 the unit starts. In the wizard tick the **Alerty z Home Assistanta** patch and build the card. The
 wizard writes the settings to the card as `WBA.CFG`.
 
@@ -88,3 +89,10 @@ If a connection already exists (e.g. the navigation is downloading an OCW channe
 Otherwise it dials the navigation's RAS entry (about 8.5 s) and hangs up after the request. One request
 is a few hundred bytes, but an operator may round every session, e.g. to 100 kB. Check your tariff and
 choose `co_ile` accordingly.
+
+**Working alongside CARWINGS.** The RAS entry is created by the unit's CARWINGS software (Telema.exe),
+which also sets the APN in the modem, picks the device (TCU or a BT phone) and dials by itself. The
+alerts should not get in its way, so since 0.6.2 they do not dial for `grzecznosc` s after seeing a
+foreign connection, the intervals get a random ±15% offset, after a dial error the interval doubles
+(up to 30 min), and when the RAS entry is missing `wba.log` lists the RAS devices and connections.
+In a car the entry once disappeared for several hours; the cause is not certain yet.

@@ -20,7 +20,7 @@ nieużywanych fragmentach (po japońskim systemie ETC). Ekran baterii może być
 
 | Funkcja | Co robi | Plik na karcie |
 | --- | --- | --- |
-| **Ekran baterii + rejestrator CAN** | mini-LeafSpy na ekranie nawigacji: SoC, GID, kWh, zapas do LBW/VLBW, moc, temperatury; ponowne naciśnięcie zamyka. Co sekundę zapisuje zmienione ramki CAN do `WB_CAN.TXT` | `wb_leafspy.dll` |
+| **Ekran baterii + rejestrator CAN** | mini-LeafSpy na ekranie nawigacji: SoC, GID, kWh, zapas do LBW/VLBW, moc, temperatury; ponowne naciśnięcie zamyka. Znika, gdy włącza się obraz z kamery cofania (wraca po cofaniu). Co sekundę zapisuje zmienione ramki CAN do `WB_CAN.TXT` | `wb_leafspy.dll` |
 | **Kanał CARWINGS nr N** | otwiera ulubiony kanał N (Information > Favourite Channels), np. kanał z OpenCARWINGS | `wb_kanal.dll` |
 | **Asystent głosowy telefonu** | wysyła do telefonu `AT+BVRA=1`, standardową komendę zestawu głośnomówiącego, która budzi asystenta (Siri, Gemini) | `wb_asystent.dll` + łatka BT_MGR |
 | **Menu serwisowe** | System Diagnostic Menu jednym przyciskiem, zamiast MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |

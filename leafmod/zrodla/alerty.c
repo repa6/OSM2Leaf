@@ -9,10 +9,13 @@
  * `sekundy` sekund; w następnym zapytaniu potwierdza HA, że go pokazał.
  * Modem: jeśli jest już połączenie (np. nawigacja pobiera kanał OCW) - używa go i nie rozłącza;
  * inaczej dzwoni wpisem RAS nawigacji i po zapytaniu się rozłącza (modem wolny między zapytaniami).
+ * Współpraca z CARWINGS (Telema.exe tworzy wpis RAS, zarządza APN i sam dzwoni): nie dzwonimy przez
+ * `grzecznosc` s po zobaczeniu cudzego połączenia, po błędzie RasDial odstęp rośnie (do 30 min),
+ * odstępy mają losowe przesunięcie, a przy braku wpisu RAS log pokazuje urządzenia i połączenia.
  * Gdy płaszczyzna P5 jest zajęta (ekran baterii otwarty), alert czeka, aż się zwolni.
  *
  * Konfiguracja: \SystemSD\wba.cfg (z leafmod): host=, port=, sciezka=, klucz= (64 hex),
- *   co_ile= (s, domyślnie 180), start= (s po starcie, domyślnie 60), test= (1: zamiast sieci
+ *   co_ile= (s, domyślnie 180), start= (s po starcie, domyślnie 90), grzecznosc= (s, domyślnie 120), test= (1: zamiast sieci
  *   czyta \SystemSD\wba_test.txt w formacie treści protokołu - do emulatora).
  * Log: \SystemSD\wba.log (bez klucza i treści alertów, tylko id i wyniki).
  */
@@ -22,7 +25,7 @@
 IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(SetKMode); IMPORT(GetTickCount);
 IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(ReadFile); IMPORT(SetFilePointer); IMPORT(GetFileSize);
 IMPORT(GetLocalTime); IMPORT(AllocPhysMem); IMPORT(CeSetThreadPriority); IMPORT(GetLastError);
-IMPORT(RasEnumEntries); IMPORT(RasEnumConnections); IMPORT(RasGetConnectStatus);
+IMPORT(RasEnumDevicesW); IMPORT(RasEnumEntries); IMPORT(RasEnumConnections); IMPORT(RasGetConnectStatus);
 IMPORT(RasGetEntryDialParams); IMPORT(RasDial); IMPORT(RasHangUp);
 IMPORT(WS2__WSAStartup); IMPORT(WS2__socket); IMPORT(WS2__connect); IMPORT(WS2__send); IMPORT(WS2__recv);
 IMPORT(WS2__closesocket); IMPORT(WS2__gethostbyname); IMPORT(WS2__WSAGetLastError); IMPORT(WS2__setsockopt);
@@ -85,7 +88,7 @@ static int rdfile(const WCHAR *p, char *buf, int max)
 
 /* ---------------- konfiguracja ---------------- */
 static char cfg_host[64], cfg_path[64];
-static u32 cfg_port = 80, cfg_every = 180, cfg_start = 60, cfg_test;
+static u32 cfg_port = 80, cfg_every = 180, cfg_start = 90, cfg_test, cfg_polite = 120;
 static unsigned char cfg_key[32]; static int cfg_haskey;
 static int read_cfg(void)
 {
@@ -103,6 +106,7 @@ static int read_cfg(void)
             else if (!sncmp(p, "port", 5)) cfg_port = atou(v);
             else if (!sncmp(p, "co_ile", 7)) cfg_every = atou(v);
             else if (!sncmp(p, "start", 6)) cfg_start = atou(v);
+            else if (!sncmp(p, "grzecznosc", 11)) cfg_polite = atou(v);
             else if (!sncmp(p, "test", 5)) cfg_test = atou(v);
             else if (!sncmp(p, "klucz", 6)) {
                 int ok = 1; for (int i = 0; i < 32; i++) { int a = hexv(v[2 * i]), c = a < 0 ? -1 : hexv(v[2 * i + 1]); if (c < 0) { ok = 0; break; } cfg_key[i] = a * 16 + c; }
@@ -257,6 +261,29 @@ static void parse(char *p)
 #define RAS_CONNECTED 0x2000
 static unsigned char rx[8192];
 static u32 boot_ctr, seq;
+static u32 t_foreign, t_lastdiag, n_dialerr;        /* ostatnie cudze połączenie, diagnostyka, błędy */
+static void wname(char *b, int *n, const WCHAR *w, int max)
+{
+    for (int k = 0; k < max && w[k] && *n < 110; k++) b[(*n)++] = w[k] < 128 ? (char)w[k] : '?';
+}
+static void diag_ras(void)                          /* urządzenia i połączenia RAS do logu (co najwyżej co 10 min) */
+{
+    u32 now = CE0(GetTickCount);
+    if (t_lastdiag && now - t_lastdiag < 600000) return;
+    t_lastdiag = now;
+    static u32 dev[(4 + 34 + 258) / 4 * 6 + 4]; u32 cb = sizeof(dev), cnt = 0;   /* RASDEVINFOW: 4 + 17*2 + 129*2 B */
+    dev[0] = 4 + 34 + 258;
+    u32 r = CE(RasEnumDevicesW, U(dev), U(&cb), U(&cnt));
+    logn("  RAS urzadzenia", r ? 1000000 + r : cnt);
+    for (u32 i = 0; !r && i < cnt && i < 6; i++) {
+        const char *e = (const char *)dev + i * (4 + 34 + 258);
+        char b[120]; int n = scpy(b, "    "); wname(b, &n, (const WCHAR *)(e + 4), 16); b[n++] = ' ';
+        wname(b, &n, (const WCHAR *)(e + 38), 40); b[n] = 0; logs(b);
+    }
+    static u32 con[52 / 4 * 8]; cb = sizeof(con); cnt = 0; con[0] = 52;
+    r = CE(RasEnumConnections, U(con), U(&cb), U(&cnt));
+    logn("  RAS polaczenia", r ? 1000000 + r : cnt);
+}
 static u32 net_up(u32 *ours)
 {
     static u32 con[52 / 4 * 8]; u32 cb = sizeof(con), cnt = 0; *ours = 0;
@@ -264,17 +291,25 @@ static u32 net_up(u32 *ours)
     if (!CE(RasEnumConnections, U(con), U(&cb), U(&cnt)))
         for (u32 i = 0; i < cnt && i < 8; i++) {
             static u32 st[304 / 4]; st[0] = 304;
-            if (!CE(RasGetConnectStatus, con[i * 13 + 1], U(st)) && st[1] == RAS_CONNECTED) return con[i * 13 + 1];
+            if (!CE(RasGetConnectStatus, con[i * 13 + 1], U(st)) && st[1] == RAS_CONNECTED) {
+                char b[80]; int n = scpy(b, "cudze polaczenie "); wname(b, &n, (const WCHAR *)&con[i * 13 + 2], 20); b[n] = 0; logs(b);
+                t_foreign = CE0(GetTickCount);
+                return con[i * 13 + 1];                 /* używamy, nie rozłączamy */
+            }
         }
+    if (t_foreign && CE0(GetTickCount) - t_foreign < cfg_polite * 1000) {
+        logs("CARWINGS niedawno polaczony - czekam"); return 0;
+    }
     static u32 ent[48 / 4 * 4]; ent[0] = 48; cb = sizeof(ent); cnt = 0;
-    if (CE(RasEnumEntries, 0, 0, U(ent), U(&cb), U(&cnt)) || !cnt) { logs("brak wpisu RAS"); return 0; }
+    if (CE(RasEnumEntries, 0, 0, U(ent), U(&cb), U(&cnt)) || !cnt) { logs("brak wpisu RAS"); diag_ras(); return 0; }
     static u32 dp[1464 / 4]; for (u32 k = 0; k < 1464 / 4; k++) dp[k] = 0;
     dp[0] = 1464; WCHAR *w = (WCHAR *)((char *)dp + 4); const WCHAR *nm = (const WCHAR *)((char *)ent + 4);
     for (int k = 0; k < 20 && nm[k]; k++) w[k] = nm[k];
     u32 pw = 0; CE(RasGetEntryDialParams, 0, U(dp), U(&pw));
     u32 t = CE0(GetTickCount), h = 0, r = CE(RasDial, 0, 0, U(dp), 0, 0, U(&h));
-    if (r) { logn("RasDial blad", r); if (h) CE(RasHangUp, h); return 0; }
+    if (r) { logn("RasDial blad", r); if (h) CE(RasHangUp, h); n_dialerr++; diag_ras(); return 0; }
     logn("RasDial ms", CE0(GetTickCount) - t);
+    n_dialerr = 0;
     *ours = 1; return h;
 }
 static u32 resolve(const char *host)
@@ -395,7 +430,15 @@ static u32 worker(void *arg)
         flush();
         while (nq) { show_next(); if (nq && p5_busy() && !g_visible) break; }
         flush();
-        for (u32 t0 = CE0(GetTickCount); CE0(GetTickCount) - t0 < cfg_every * 1000; ) {
+        u32 odstep = cfg_every;                       /* po błędach RasDial: 2x, 4x... (do 30 min) */
+        for (u32 k = 0; k < n_dialerr && k < 4 && odstep < 1800; k++) odstep *= 2;
+        if (odstep > 1800 && cfg_every <= 1800) odstep = 1800;
+        if (!cfg_test) {                               /* losowe przesunięcie ±15%: nie trafiamy stale w CARWINGS */
+            u32 los = (CE0(GetTickCount) * 2654435761u) >> 16;
+            odstep = odstep * 85 / 100 + los % (odstep * 30 / 100 + 1);
+        }
+        if (n_dialerr) logn("nastepna proba za s", odstep);
+        for (u32 t0 = CE0(GetTickCount); CE0(GetTickCount) - t0 < odstep * 1000; ) {
             CE(Sleep, 2000);
             if (nq && !p5_busy()) show_next();       /* zaległy alert po zamknięciu ekranu baterii */
         }

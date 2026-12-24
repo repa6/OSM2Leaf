@@ -1,5 +1,39 @@
 # Historia zmian / Changelog
 
+## 0.6.2 (2026-12-24)
+
+**PL**
+- Alerty grzeczniej korzystają z modemu, który dzielą z CARWINGS (Telema.exe tworzy wpis RAS i sam
+  się łączy): nie dzwonią przez `grzecznosc` s (domyślnie 120) po zobaczeniu cudzego połączenia,
+  odstępy mają losowe przesunięcie ±15%, po błędzie połączenia odstęp rośnie (do 30 min), pierwsze
+  zapytanie po 90 s, a przy braku wpisu RAS log pokazuje urządzenia i połączenia RAS.
+
+**EN**
+- The alerts use the modem they share with CARWINGS more politely (Telema.exe creates the RAS entry and
+  dials by itself): no dialling for `grzecznosc` s (default 120) after seeing a foreign connection, a
+  random ±15% offset on the interval, a growing interval after dial errors (up to 30 min), the first
+  request after 90 s, and the RAS devices and connections in the log when the RAS entry is missing.
+
+## 0.6.1 (2026-12-24)
+
+**PL**
+- Ekran baterii znika, gdy nawigacja pokazuje obraz z kamery cofania (zdarzenia
+  `CAMERA_CC_ITR_VIDEO_SCREEN_ON/OFF_REAR`), i wraca po zakończeniu cofania. Do potwierdzenia w aucie.
+- Samoblokada: czeka, aż karta będzie gotowa, zanim sprawdzi hasło (zablokowana karta nie jest już
+  brana za kartę bez hasła), i po 8 s sama naciska fabryczne „Yes” aktualizacji, więc radio wychodzi
+  z trybu aktualizacji bez drugiego restartu.
+- Odblokowanie z menu na X210ECNI.181 z samoblokadą ustawia żądanie aktualizacji (`wbveup.dll`): po
+  włożeniu karty z powrotem radio samo ją blokuje. Nowe teksty okienek odblokowania.
+
+**EN**
+- The battery screen disappears while the navigation unit shows the reversing camera
+  (`CAMERA_CC_ITR_VIDEO_SCREEN_ON/OFF_REAR` events) and comes back afterwards. To be confirmed in a car.
+- Self-lock: waits until the card is ready before checking its password (a locked card is no longer
+  taken for one without a password) and presses the factory update “Yes” after 8 s, so the unit leaves
+  update mode without a second restart.
+- Unlocking from the menu on X210ECNI.181 with the self-lock sets the update request (`wbveup.dll`): when
+  the card goes back in, the unit locks it by itself. New texts for the unlock dialogs.
+
 ## 0.6.0 (2026-12-23)
 
 **PL**

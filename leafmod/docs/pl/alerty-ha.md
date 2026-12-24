@@ -65,11 +65,12 @@ Plik `~/leaf/leafmod-dane/alerty.json`:
 
 ```json
 {"host": "twoja.domena", "port": 80, "sciezka": "/api/leaf_alerty/p",
- "klucz": "TEN_SAM_KLUCZ_CO_W_HA", "co_ile": 180, "start": 60}
+ "klucz": "TEN_SAM_KLUCZ_CO_W_HA", "co_ile": 180, "start": 90}
 ```
 
 `co_ile` to odstęp między zapytaniami w sekundach, a `start` to opóźnienie pierwszego zapytania
-po starcie radia. W kreatorze włącz łatkę **Alerty z Home Assistanta** i zbuduj kartę. Kreator
+po starcie radia (domyślnie 90 s). Opcjonalne `grzecznosc` (domyślnie 120 s): tyle program nie dzwoni
+po zobaczeniu połączenia CARWINGS (patrz niżej). W kreatorze włącz łatkę **Alerty z Home Assistanta** i zbuduj kartę. Kreator
 zapisze ustawienia na kartę jako `WBA.CFG`.
 
 ## 4. Test
@@ -86,3 +87,10 @@ Jeśli połączenie już jest (np. nawigacja pobiera kanał OCW), program z nieg
 dzwoni wpisem RAS nawigacji (około 8,5 s) i po zapytaniu się rozłącza. Jedno zapytanie to kilkaset
 bajtów, ale operator może liczyć każdą sesję w zaokrągleniu, np. do 100 kB. Sprawdź swój cennik
 i dobierz `co_ile`.
+
+**Współpraca z CARWINGS.** Wpis RAS tworzy oprogramowanie CARWINGS w nawigacji (Telema.exe): ono
+też ustawia APN w modemie, wybiera urządzenie (TCU albo telefon BT) i samo się łączy. Alerty nie
+powinny mu przeszkadzać, dlatego od 0.6.2: nie dzwonią przez `grzecznosc` s po zobaczeniu cudzego
+połączenia, odstępy mają losowe przesunięcie ±15%, po błędzie połączenia odstęp rośnie dwukrotnie
+(do 30 min), a gdy wpisu RAS nie ma, `wba.log` pokazuje urządzenia i połączenia RAS. Zdarzyło się
+w aucie, że wpis zniknął na kilka godzin; przyczyna nie jest jeszcze pewna.
