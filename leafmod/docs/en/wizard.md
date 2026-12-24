@@ -46,6 +46,7 @@ Known problems handled automatically:
    | Self-lock | the card locks itself to the car on first insertion (update mode) |
    | HA alerts | a bar with Home Assistant alerts, see [alerts](ha-alerts.md) |
    | Chargers instead of the factory search | Destination > Charging Station and ZE > Nearby Stations open the “Chargers nearby” screen (EIPA + Elocity catalogue on the card, live status over the modem); the program starts from the card, the wizard asks for connectors |
+   | Battery status as the default screen | the battery screen shows right after the radio starts, instead of the map; “Zamknij”, the MAP, MENU and other radio buttons hide it, the battery screen button (if there is one) shows it again; the program starts from the card (`WBBAT.DLL`) |
    | GPS clock | fixes the GPS date that is 1024 weeks behind (the unit thinks it is 2007): charge and climate timers and log dates work; RAM only, from the card |
 
 5. **Skin and menu language**: factory, Polish (factory colours), olive or graphite (flat).

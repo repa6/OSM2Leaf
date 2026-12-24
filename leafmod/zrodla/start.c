@@ -6,7 +6,9 @@
  *     sterownik zegara do swojego procesu (tego z navdrv.dll), zobacz czas.c;
  *   - \SystemSD\wbalert.dll jest na karcie -> LoadLibrary: alerty z Home Assistanta (alerty.c);
  *   - \SystemSD\wblad.dll jest na karcie -> LoadLibrary: ekran ładowarek (ladowarki.c) w miejscu
- *     fabrycznego wyszukiwania ładowarek w menu (parametry w wblad.txt).
+ *     fabrycznego wyszukiwania ładowarek w menu (parametry w wblad.txt);
+ *   - \SystemSD\wbbat.dll jest na karcie -> LoadLibrary: ekran baterii (leafspy.c) widoczny od razu
+ *     po uruchomieniu zamiast mapy (parametry w wbbat.txt).
  * Log: \SystemSD\wbstart.log.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ce.h"
@@ -40,6 +42,10 @@ static u32 worker(void *arg)
     if (jest(L"\\SystemSD\\wblad.dll")) {
         u32 m = CE(LoadLibraryW, U(L"\\SystemSD\\wblad.dll"));
         lg(m ? "ladowarki: zaladowane" : "ladowarki: LoadLibrary blad", m ? m : CE0(GetLastError));
+    }
+    if (jest(L"\\SystemSD\\wbbat.dll")) {
+        u32 m = CE(LoadLibraryW, U(L"\\SystemSD\\wbbat.dll"));
+        lg(m ? "bateria: zaladowane" : "bateria: LoadLibrary blad", m ? m : CE0(GetLastError));
     }
     if (g_log != 0xFFFFFFFF) CE(CloseHandle, g_log);
     CE(FreeLibraryAndExitThread, U(g_self), 0);

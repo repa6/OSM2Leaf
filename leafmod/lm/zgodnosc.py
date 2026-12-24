@@ -29,7 +29,7 @@ NAZWY = {
     'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
-    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:skorka': 'skórki i polskie menu',
+    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:skorka': 'skórki i polskie menu',
     'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
@@ -114,6 +114,8 @@ def sprawdz(img):
         O['latka:ladowarki_menu'] = ('niemozliwe', 'brak importu EventHandler albo zdarzenia SK_SCT_CHARGING_STATION_CLICK')
     else:
         O['latka:ladowarki_menu'] = tuple(zd)
+    # ekran baterii po starcie: autostart + to samo co ekran baterii z przycisku
+    O['latka:bateria_start'] = au if au[0] == 'niemozliwe' else tuple(O.get('akcja:bateria', ('niemozliwe', '?')))
     try:
         sk = S.skorka_sha(img) == S.SKORKA_181
     except Exception:

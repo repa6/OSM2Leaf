@@ -16,6 +16,7 @@ IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(OutputDebugStri
 IMPORT(GetTickCount); IMPORT(GlobalMemoryStatus); IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(SetFilePointer);
 IMPORT(GetLocalTime); IMPORT(AllocPhysMem); IMPORT(VirtualProtect); IMPORT(LoadLibraryW); IMPORT(GetProcAddressW);
 IMPORT(ReadFile); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingleObject); IMPORT(CeSetThreadPriority);
+IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(CallWindowProcW); IMPORT(GetLastError); IMPORT(FreeLibraryAndExitThread);
 
 #include "selfcfg.h"
 
@@ -31,7 +32,14 @@ static u32 MYPL = 5;                 /* w aucie widoczna jest tylko P5 (P6..P8 n
 static volatile u32 *IAT_EVENTHANDLER = (volatile u32 *)0x01cd81e4;   /* .181; inna wersja: 2. liczba w wbN.txt */
 static u32 EV_RANGE = 0x086a;
 /* kamera cofania (CAMERA_CC_ITR_VIDEO_SCREEN_ON/OFF_REAR, .181: 0x68/0x67): ekran znika przy wstecznym */
-static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3];   /* EV_INNE: przyciski innych ekranów na P5 (ładowarki): chowają ten ekran */   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
+static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3];
+/* przyciski sprzętowe SK_HWK_* (EV_HWK0..EV_HWK1): MAPA, MENU, BACK, TEL... chowają ekran; COMMON_OPERATION,
+ * DAY_NIGHT i ENTER (pokrętło) nie. g_tryb 1: załadowany z autostartu jako ekran po uruchomieniu (wbbat.dll) */
+static u32 EV_HWK0, EV_HWK1, g_tryb;
+#define ZX (W - 18 - 128)          /* "Zamknij": to samo miejsce co w ładowarkach */
+#define ZY 8
+static u32 g_aui, g_auiold, g_przel;
+static volatile u32 g_tap, g_tapx, g_tapy;   /* EV_INNE: przyciski innych ekranów na P5 (ładowarki): chowają ten ekran */   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
 #define RAM_LO 0x08000000u
 #define STRIDE 0x5c
 #define NREC 18
@@ -236,12 +244,14 @@ static void render(void)
         const char *a1 = V.ok5b3 ? s1 : "—", *a2 = V.ok5b3 ? s2 : "—", *a3 = V.ok510 ? s3 : "—";
         int tw = twidth(&f20m, "SOH ") + twidth(&f20m, a1) + 18 + twidth(&f20m, "PASKI ") + twidth(&f20m, a2) + 18
                + twidth(&f20m, "ZEWN ") + twidth(&f20m, a3);
-        int x = W - 18 - tw;
+        int x = ZX - 18 - tw;
         x = text(&f20m, x, 16, "SOH ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a1, C_TEXT, C_BLACK) + 18;
         x = text(&f20m, x, 16, "PASKI ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a2, C_TEXT, C_BLACK) + 18;
         x = text(&f20m, x, 16, "ZEWN ", C_GREY, C_BLACK); text(&f20m, x, 16, a3, C_TEXT, C_BLACK);
     }
     int x;
+    frame(ZX, ZY, 128, 38, 2, C_GREY);
+    text(&f20m, ZX + (128 - twidth(&f20m, "Zamknij")) / 2, ZY + 6, "Zamknij", C_GREY, C_BLACK);
     fill(18, 50, W - 36, 2, C_LINE);
 
     /* SoC, GID, kWh */
@@ -418,7 +428,12 @@ static void hook_evh(u32 ctx, u32 id)
     }
     for (int i = 0; i < 3; i++)
         if (EV_INNE[i] && id == EV_INNE[i] && id != EV_RANGE) { g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); } }
-    if (id == EV_RANGE) {
+    if (g_tryb && id == EV_RANGE) {}                /* z autostartu: przycisk przełącza przez drugą kopię (WBBAT_PRZELACZ) */
+    else if (EV_HWK0 && id >= EV_HWK0 && id <= EV_HWK1 && id != EV_RANGE
+        && id != EV_HWK0 + 4 && id != EV_HWK0 + 5 && id != EV_HWK0 + 6) {      /* COMMON_OPERATION, DAY_NIGHT, ENTER */
+        g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); }
+    }
+    if (EV_RANGE && id == EV_RANGE && !g_tryb) {
         u32 t = CE0(GetTickCount);
         u32 acc = (t - g_lastacc > 400);         /* odbicia liczone od ostatniego PRZYJĘTEGO naciśnięcia */
         if (acc) { g_lastacc = t; if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; if (g_ev) CE(EventModify, g_ev, 3); }   /* przy kamerze tylko zapamiętaj; SetEvent: obudź worker */
@@ -426,6 +441,15 @@ static void hook_evh(u32 ctx, u32 id)
     }
     const u32 a[4] = { ctx, id, 0, 0 };
     ce_call((void *)orig_evh, 2, a);
+}
+/* procedura okna AUIAPP (Navi): przy otwartym ekranie dotyk jest nasz ("Zamknij" w prawym górnym rogu) */
+static u32 aui_hook(u32 hwnd, u32 msg, u32 wp, u32 lp)
+{
+    if (g_visible && msg >= 0x200 && msg <= 0x202) {
+        if (msg == 0x201) { g_tapx = lp & 0xffff; g_tapy = lp >> 16; g_tap = 1; if (g_ev) CE(EventModify, g_ev, 3); }
+        return 0;
+    }
+    return CE(CallWindowProcW, g_auiold, hwnd, msg, wp, lp);
 }
 static void install_hook(void)
 {
@@ -445,6 +469,13 @@ static void install_hook(void)
 static u32 worker(void *arg)
 {
     char b[96]; int n;
+    /* jedna kopia: z autostartu (wbbat.dll) i z przycisku (wbN.dll) to dwa moduły; druga tylko przełącza pierwszą */
+    g_przel = CE(CreateEventW, 0, 0, 0, U(L"WBBAT_PRZELACZ"));
+    if (g_przel && CE0(GetLastError) == 183) {
+        CE(EventModify, g_przel, 3); CE(CloseHandle, g_przel);
+        CE(FreeLibraryAndExitThread, U(g_hinst), 0);
+        return 0;
+    }
     CE(SetKMode, 1);
     u16 st[8]; CE(GetLocalTime, U(st));
     n = scpy(b, "=== WB leafspy start "); n += wdec(b + n, st[0]); b[n++] = '-'; n += wdec(b + n, st[1]); b[n++] = '-';
@@ -454,11 +485,22 @@ static u32 worker(void *arg)
     u32 t0 = CE0(GetTickCount);
     g_tab = find_table();
     n = scpy(b, "table phys="); n += whex(b + n, g_tab, 8); n += scpy(b + n, " scan_ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
-    { u32 p[7] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0 }; self_params(g_hinst, p, 7); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
-      EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; }
+    { u32 p[10] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0, 0x086a, 0x0878, 0 }; self_params(g_hinst, p, 10); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
+      EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; EV_HWK0 = p[7]; EV_HWK1 = p[8]; g_tryb = p[9]; }
     n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
     n = scpy(b, "camera events 0x"); n += whex(b + n, EV_CAMON, 3); n += scpy(b + n, " 0x"); n += whex(b + n, EV_CAMOFF, 3); line(b, n);
     install_hook();
+    /* ekran po uruchomieniu: autostart przychodzi przy pierwszym zdarzeniu interfejsu, okno Navi
+     * i płaszczyzna P5 mogą jeszcze nie być gotowe - czekaj do 60 s */
+    for (int i = 0; g_tryb && i < 120; i++) {
+        if (CE(FindWindowW, U(L"AUIAPP"), 0) && PL(1, 0x10) == W && PL(1, 0x14) == H && !(PL(MYPL, 0x00) & 0x3)) {
+            n = scpy(b, "start: nawigacja gotowa po ms="); n += wdec(b + n, i * 500); line(b, n); break;
+        }
+        CE(Sleep, 500);
+    }
+    g_aui = CE(FindWindowW, U(L"AUIAPP"), 0);
+    if (g_aui) g_auiold = CE(SetWindowLongW, g_aui, (u32)-4, U(aui_hook));
+    line(g_auiold ? "touch ok" : "touch NOT available", g_auiold ? 8 : 19);
     int duok = PL(1, 0x10) == W && PL(1, 0x14) == H && !(PL(MYPL, 0x00) & 0x3);   /* P5 ustawiona przez nawigację, ale wyłączona */
     if (duok) {
         u32 phys = 0;
@@ -517,6 +559,11 @@ static u32 worker(void *arg)
             }
         }
         if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); tdata = now; redraw = 1; }
+        if (g_tap) {
+            g_tap = 0;
+            if (g_tapx >= ZX - 4 && g_tapx < ZX + 132 && g_tapy < ZY + 46) g_want = 0;      /* Zamknij */
+        }
+        if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) { if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }
         if (g_ncam != ncam) { ncam = g_ncam; n = scpy(b, g_cam ? "camera on" : "camera off"); n += scpy(b + n, g_camhid ? " (ekran ukryty)" : ""); line(b, n); }
         if (g_nhide != nhide) { nhide = g_nhide; n = scpy(b, "hide DPPR="); n += whex(b + n, navdppr, 8); line(b, n); }

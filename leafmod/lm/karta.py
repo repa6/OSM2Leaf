@@ -194,6 +194,7 @@ LATKI = [
     ('alerty', 'Alerty z Home Assistanta (startują same, pasek u góry ekranu; dane w leafmod-dane/alerty.json)', False),
     ('zegar', 'Zegar z GPS bez błędu 2007 (timery ładowania i klimatyzacji; tylko w RAM, z karty)', False),
     ('ladowarki_menu', 'Ładowarki w pobliżu zamiast fabrycznego wyszukiwania (Cel > Stacja ładowania i ZE > Stacje w pobliżu)', False),
+    ('bateria_start', 'Stan baterii jako ekran domyślny (po uruchomieniu zamiast mapy; MAPA albo „Zamknij” go chowa)', False),
 ]
 SKORKI = [
     ('fabryczna', 'Fabryczna (bez zmian)', None),
@@ -566,9 +567,12 @@ def _przyciski(img, plan, log, Z):
                 wlasny = [k for k, v in przyc.items() if v.get('akcja') == akcja][0]
                 drugi = 'ladowarki' if akcja == 'bateria' else 'bateria'
                 inne = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if v.get('akcja') == drugi]
+                if akcja == 'bateria' and (plan.get('latki') or {}).get('ladowarki_menu'):
+                    inne += _menu_ladowarek(zd)
                 p = ','.join('0x%x' % x for x in [zd[ZG.PRZYCISK_ZDARZENIE[wlasny]], A['EVH_IAT'],
                                                    zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0,
-                                                   zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0] + inne[:3])
+                                                   zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0] + (inne + [0, 0, 0])[:3]
+                             + (_klawisze(zd) if akcja == 'bateria' else []))
             elif akcja == 'serwis':
                 p = '0x%x,0x%x' % (zd['SK_HWK_MAP_CLICK'], zd['SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK'])
             else:
@@ -650,6 +654,17 @@ def _doom(img, log):
 ALERTY_JSON = os.path.join(K.DANE, 'alerty.json')
 
 
+def _menu_ladowarek(zd):
+    """Cel > Stacja ładowania, menu ZERO EMISSION > Stacje w pobliżu (sprawdzone w emulatorze na .181)"""
+    return [zd[k] for k in ('SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK') if zd.get(k)]
+
+
+def _klawisze(zd):
+    """zakres przycisków sprzętowych SK_HWK_* (pierwszy, ostatni): MAPA, MENU, TEL... chowają ekran baterii"""
+    a, b = zd.get('SK_HWK_ARRIVE_AREA_CLICK'), zd.get('SK_HWK_VR_SHORT_PRESS')
+    return [a, b] if a and b and b - a == 14 else [0, 0]
+
+
 def _autostart(img, log, Z, alerty, zegar, plan=None):
     """Autostart (leaf_hook --site auto): wba.dll = wb_start.dll, który rejestruje sterownik zegara
     (wbczas.dll) i ładuje alerty (wbalert.dll + wba.cfg). Po przyciskach: trampolina długiego TALK
@@ -671,7 +686,7 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
         przyc = (plan or {}).get('przyciski') or {}
         inne = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if (v or {}).get('akcja') == 'bateria']
         # Cel > Stacja ładowania, menu ZERO EMISSION > Stacje w pobliżu (sprawdzone w emulatorze na .181)
-        menu = [zd[k] for k in ('SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK') if zd.get(k)]
+        menu = _menu_ladowarek(zd)
         p = [0, A['EVH_IAT'], zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0, zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0]
         p += (inne + [0, 0, 0])[:3] + (menu + [0, 0, 0])[:3] + [1]
         tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
@@ -681,6 +696,25 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
         put += ['WBLAD.DLL=%s' % K.zasob('dll', 'wb_ladowarki.dll'), 'WBLAD.TXT=%s' % txt]
         co.append('ładowarki w menu')
         _ladowarki(img, log, lt.get('ladowarki_zlacza') or [])
+    if lt.get('bateria_start'):
+        # ekran baterii od startu widoczny; przycisk z tą funkcją (jeśli jest) ładuje drugą kopię,
+        # która tylko przełącza ekran pierwszej. Zdarzenie przycisku jest tu po to, żeby go nie liczyć
+        # jako "inny klawisz chowa ekran".
+        A = Z['adresy']
+        zd = A.get('zdarzenia') or {}
+        przyc = (plan or {}).get('przyciski') or {}
+        wlasny = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if (v or {}).get('akcja') == 'bateria']
+        inne = [zd[ZG.PRZYCISK_ZDARZENIE[k]] for k, v in przyc.items() if (v or {}).get('akcja') == 'ladowarki']
+        if lt.get('ladowarki_menu'):
+            inne += _menu_ladowarek(zd)
+        p = [(wlasny + [0])[0], A['EVH_IAT'], zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0, zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0]
+        p += (inne + [0, 0, 0])[:3] + _klawisze(zd) + [1]
+        tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
+        txt = os.path.join(tmp, 'WBBAT.TXT')
+        with open(txt, 'w') as f:
+            f.write(','.join('0x%x' % x for x in p) + '\r\n')
+        put += ['WBBAT.DLL=%s' % K.zasob('dll', 'wb_leafspy.dll'), 'WBBAT.TXT=%s' % txt]
+        co.append('ekran baterii po starcie')
     args = []
     for p in put:
         args += ['--put', p]
@@ -823,10 +857,11 @@ def zbuduj(plan):
     if plan.get('przyciski'):
         ui.naglowek('przyciski')
         _przyciski(dst, plan, log, Z)
-    if lt.get('alerty') or lt.get('zegar') or lt.get('ladowarki_menu'):
+    if lt.get('alerty') or lt.get('zegar') or lt.get('ladowarki_menu') or lt.get('bateria_start'):
         ui.naglowek('start z karty: %s' % ', '.join(x for x, w in (('alerty z Home Assistanta', lt.get('alerty')),
                                                                      ('zegar z GPS', lt.get('zegar')),
-                                                                     ('ładowarki w menu', lt.get('ladowarki_menu'))) if w))
+                                                                     ('ładowarki w menu', lt.get('ladowarki_menu')),
+                                                                     ('ekran baterii po starcie', lt.get('bateria_start'))) if w))
         _autostart(dst, log, Z, lt.get('alerty'), lt.get('zegar'), dict(plan, latki=lt))
     if lt.get('samoblokada'):
         # ostatni krok: zmienia tylko dwa banki obrazu B (tryb aktualizacji), obraz A i mapa bez zmian

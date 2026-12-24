@@ -1,5 +1,15 @@
 # Historia zmian / Changelog
 
+## 0.6.8 (2026-12-24)
+
+**PL**
+- Ekran baterii: przycisk „Zamknij” w tym samym miejscu co na ekranie ładowarek (dotyk), a przyciski radia (MAPA, MENU, TEL i inne) chowają ekran.
+- Kreator: łatka „Stan baterii jako ekran domyślny”: ekran baterii od razu po uruchomieniu zamiast mapy (startuje z karty jako `WBBAT.DLL`; przycisk z ekranem baterii przełącza tę samą kopię).
+
+**EN**
+- Battery screen: a “Zamknij” (close) button in the same place as on the chargers screen (touch), and the radio buttons (MAP, MENU, TEL and others) hide the screen.
+- Wizard: patch “Battery status as the default screen”: the battery screen right after start instead of the map (starts from the card as `WBBAT.DLL`; the battery screen button toggles the same copy).
+
 ## 0.6.7 (2026-12-24)
 
 **PL**
