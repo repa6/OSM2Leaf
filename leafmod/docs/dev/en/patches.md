@@ -97,6 +97,28 @@ The OSM2Leaf tool replaces `PRGUpdate.exe` in both image B banks with `wblock.ex
 
 The PIN never goes to the screen, a log or the card.
 
+## GPS clock: `zrodla/czas.c` (`wbczas.dll`) + `zrodla/start.c` (`wb_start.dll`)
+
+The GPS receiver reports a date 1024 weeks back (10-bit week number); in 2026 the unit thinks it is
+2007. `navdrv.dll` (NK1 in the unit flash, VA `0x03cf4988`; the same code in card image B at
+`0x039e4988`) calls `SetSystemTime` for every date frame from the receiver (bytes `+0x10…+0x15`)
+through the import thunk `0x03cf6ea8` and import slot `0x01fac070` (navdrv's data section in RAM).
+
+The autostart (`leaf_hook --site auto`) loads `wba.dll` = `wb_start.dll`, which registers
+`\SystemSD\wbczas.dll` as a driver (`RegisterDevice("WBC", 1, ...)`) and loads the alerts
+(`wbalert.dll`). The device manager loads the driver into its own process, the one with `navdrv.dll`.
+`WBC_Init` finds the navdrv function by its first 64 code bytes (known addresses, then the ROM module
+area 0x02000000-0x04000000), reads the thunk from `+0x8a` and the import slot from the thunk, checks
+that the slot points to coredll's `SetSystemTime` and writes `wbc_settime` there.
+
+`wbc_settime`: year 1980–2018 → +1024 weeks (`0x1600A391000000` × 100 ns, up to 3 times), then the
+real `SetSystemTime`. One word in RAM changes; without the card the unit works as before. When the
+code or import slot does not match, nothing changes. Log `\SystemSD\wbczas.log`.
+
+Emulator: `-M clarion-qy7,gps=on,gps-rollover=on` sends frames dated 7168 days back; with the card the
+log shows `GPS podal 2007-05-09 ... / ustawiam 2026-12-23 ...`. LeafSDTools Companion ("Fix GPS
+Time Rollover") fixes the same, but by changing `navdrv.dll` in the unit flash (NK1).
+
 ## Other patches (OSM2Leaf tools)
 
 | Patch | Tool | Where |

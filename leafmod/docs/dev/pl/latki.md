@@ -92,6 +92,31 @@ Narzędzie OSM2Leaf zamienia `PRGUpdate.exe` w obu bankach obrazu B na `wblock.e
 
 PIN nie trafia na ekran, do logu ani na kartę.
 
+## Zegar z GPS: `zrodla/czas.c` (`wbczas.dll`) + `zrodla/start.c` (`wb_start.dll`)
+
+Odbiornik GPS podaje datę 1024 tygodnie wstecz (10-bitowy numer tygodnia), w 2026 radio ma rok 2007.
+`navdrv.dll` (NK1 w pamięci radia, VA `0x03cf4988`; ten sam kod w obrazie B karty pod `0x039e4988`)
+przy każdej ramce daty z odbiornika (bajty `+0x10…+0x15`) woła `SetSystemTime` przez pośrednik
+importu `0x03cf6ea8` i pozycję importu `0x01fac070` (sekcja danych navdrv w RAM).
+
+Autostart (`leaf_hook --site auto`) ładuje `wba.dll` = `wb_start.dll`, który rejestruje
+`\SystemSD\wbczas.dll` jako sterownik (`RegisterDevice("WBC", 1, ...)`) i ładuje alerty
+(`wbalert.dll`). Menedżer urządzeń ładuje sterownik do swojego procesu, tego z `navdrv.dll`. `WBC_Init`:
+
+1. szuka funkcji navdrv po pierwszych 64 B kodu (znane adresy, potem obszar modułów ROM 0x02000000-0x04000000),
+2. z `+0x8a` (`mov.l @(disp,pc),r3; jsr @r3`) czyta pośrednik, z pośrednika (`mov.l @(disp,pc),r0;
+   mov.l @r0,r0; jmp @r0`) pozycję importu,
+3. sprawdza, że pozycja wskazuje `SetSystemTime` z coredll, i wpisuje tam `wbc_settime`.
+
+`wbc_settime`: rok 1980–2018 → +1024 tygodnie (`0x1600A391000000` × 100 ns, do 3 razy), potem
+prawdziwe `SetSystemTime`. Zmienia jedno słowo w RAM; bez karty radio działa po staremu. Gdy kod lub
+pozycja importu się nie zgadza, nic nie zmienia. Log `\SystemSD\wbczas.log`.
+
+Emulator: `-M clarion-qy7,gps=on,gps-rollover=on` wysyła ramki z datą cofniętą o 7168 dni; po
+starcie z kartą log pokazuje `GPS podal 2007-05-09 ... / ustawiam 2026-12-23 ...`.
+To samo naprawia LeafSDTools Companion („Fix GPS Time Rollover”), ale przez zmianę `navdrv.dll`
+we flashu radia (NK1).
+
 ## Pozostałe łatki (narzędzia OSM2Leaf)
 
 | Łatka | Narzędzie | Gdzie |

@@ -3,6 +3,7 @@
 ## 0.6.3 (2026-12-24)
 
 **PL**
+- Łatka „Zegar z GPS bez błędu 2007”: odbiornik GPS podaje datę 1024 tygodnie wstecz, więc radio miało rok 2007 (nie działają timery ładowania i klimatyzacji). Sterownik `wbczas.dll` z karty poprawia datę, zanim navdrv ustawi zegar - tylko w RAM, flash radia bez zmian. Sprawdzone w emulatorze z cofniętym GPS, do potwierdzenia w aucie. Autostart z karty ładuje teraz `wb_start.dll` (zegar + alerty, alerty jako `wbalert.dll`).
 - Wybór lektora w kreatorze: Piper (gosia) albo paczka z `~/leaf/lektory`; niepełną paczkę kreator uzupełnia Piperem. `narzedzia/lektor.py`: silniki Piper, Gemini (Cloud TTS i Gemini API), Amazon Polly (Jacek, Jan, Ewa, Maja, Ola) i własne wtyczki; próbki, nagrywanie z kontrolą długości, import własnych nagrań, sprawdzanie, odsłuch. Dokumentacja: docs/pl/lektor.md.
 - Z polską skórką rodzaje miejsc ciekawych są po polsku (było po włosku: „BAR E PUB”, „SALONE DA TÈ”,
   kuchnie restauracji): `narzedzia/poi_nazwy.py` przepisuje ramkę włoską w `REFER001/ICADM001.DAT`.
@@ -14,6 +15,7 @@
 - `narzedzia/glos_gemini.py` (porównanie stylów Gemini TTS) i `narzedzia/lektor_gemini.py` (cały lektor z Gemini TTS przez Cloud Text-to-Speech, kontrola długości, `--zastosuj` dla kreatora). `zasoby/teksty/lektor-poprawki.tsv`: „Fotoradar.” zamiast żartu.
 
 **EN**
+- Patch "GPS clock without the 2007 bug": the GPS receiver reports a date 1024 weeks back, so the unit thought it was 2007 (charge and climate timers fail). The card driver `wbczas.dll` fixes the date before navdrv sets the clock - RAM only, unit flash unchanged. Checked in the emulator with a rolled-back GPS, to be confirmed in the car. The card autostart now loads `wb_start.dll` (clock + alerts, alerts as `wbalert.dll`).
 - Voice choice in the wizard: Piper (gosia) or a pack from `~/leaf/lektory`; an incomplete pack is filled with Piper. `narzedzia/lektor.py`: Piper, Gemini (Cloud TTS and Gemini API), Amazon Polly (Jacek, Jan, Ewa, Maja, Ola) and own engine plugins; samples, recording with a length check, importing own recordings, checking, listening. Docs: docs/en/voice.md.
 - With a Polish skin the points-of-interest categories are in Polish (they were Italian: “BAR E PUB”,
   “SALONE DA TÈ”, restaurant cuisines): `narzedzia/poi_nazwy.py` rewrites the Italian frame in

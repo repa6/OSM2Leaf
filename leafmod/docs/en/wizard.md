@@ -45,6 +45,7 @@ Known problems handled automatically:
    | Unlock from the menu | Settings > Others > “Unlock Map SD Card” instead of formatting slot A |
    | Self-lock | the card locks itself to the car on first insertion (update mode) |
    | HA alerts | a bar with Home Assistant alerts, see [alerts](ha-alerts.md) |
+   | GPS clock | fixes the GPS date that is 1024 weeks behind (the unit thinks it is 2007): charge and climate timers and log dates work; RAM only, from the card |
 
 5. **Skin and menu language**: factory, Polish (factory colours), olive or graphite (flat).
    With a Polish skin the points-of-interest categories (Destination → POI: categories

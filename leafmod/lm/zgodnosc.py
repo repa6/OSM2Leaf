@@ -29,7 +29,7 @@ NAZWY = {
     'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
-    'latka:alerty': 'alerty z Home Assistanta', 'latka:skorka': 'skórki i polskie menu',
+    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:skorka': 'skórki i polskie menu',
     'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
@@ -104,6 +104,9 @@ def sprawdz(img):
     else:
         O['latka:samoblokada'] = ('niemozliwe', (out.splitlines() or ['obraz B nieczytelny'])[-1][:160])
     O['latka:alerty'] = tuple(F.get('auto', ('niemozliwe', '?')))
+    au = tuple(F.get('auto', ('niemozliwe', '?')))
+    O['latka:zegar'] = au if au[0] == 'niemozliwe' else \
+        ('mozliwe', 'sterownik GPS jest w pamięci radia, nie na karcie: wbczas.dll sprawdza go przy starcie i bez zgodności nic nie zmienia')
     try:
         sk = S.skorka_sha(img) == S.SKORKA_181
     except Exception:

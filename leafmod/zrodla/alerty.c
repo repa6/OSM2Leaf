@@ -1,7 +1,8 @@
 /* alerty.c (wba.dll) - alerty z Home Assistanta na ekranie nawigacji QY7 (X210ECNI.181).
  *
  * Start: autostart z karty (leaf_hook --site auto): przy pierwszym zdarzeniu interfejsu po
- * uruchomieniu radia ScreenStateCC ładuje \SystemSD\wba.dll. Program zostaje w pamięci.
+ * uruchomieniu radia ScreenStateCC ładuje \SystemSD\wba.dll (wb_start.dll), a ten ładuje ten plik
+ * jako \SystemSD\wbalert.dll. Program zostaje w pamięci.
  *
  * Co robi: co `co_ile` sekund pyta HA przez modem TCU (RAS + gołe HTTP, w systemie nie ma TLS),
  * zapytanie i odpowiedź chronione ChaCha20-Poly1305 (aead.h, protokół w HA: leaf_alerty/protokol.py).

@@ -169,6 +169,7 @@ LATKI = [
     ('odblokowanie', 'Odblokowanie karty z menu (Ustawienia > Inne, zamiast formatu slotu A)', True),
     ('samoblokada', 'Samoblokada karty do auta (raz, w trybie aktualizacji z menu serwisowego)', True),
     ('alerty', 'Alerty z Home Assistanta (startują same, pasek u góry ekranu; dane w leafmod-dane/alerty.json)', False),
+    ('zegar', 'Zegar z GPS bez błędu 2007 (timery ładowania i klimatyzacji; tylko w RAM, z karty)', False),
 ]
 SKORKI = [
     ('fabryczna', 'Fabryczna (bez zmian)', None),
@@ -580,9 +581,30 @@ def _doom(img, log):
 ALERTY_JSON = os.path.join(K.DANE, 'alerty.json')
 
 
-def _alerty(img, log, Z):
-    """Autostart (leaf_hook --site auto) + wba.dll + wba.cfg. Po przyciskach: trampolina długiego
-    TALK (vrlong) musi trafić na fabryczny handler, a autostart zajmuje jego dalszą część."""
+def _autostart(img, log, Z, alerty, zegar):
+    """Autostart (leaf_hook --site auto): wba.dll = wb_start.dll, który rejestruje sterownik zegara
+    (wbczas.dll) i ładuje alerty (wbalert.dll + wba.cfg). Po przyciskach: trampolina długiego TALK
+    (vrlong) musi trafić na fabryczny handler, a autostart zajmuje jego dalszą część."""
+    put, co, cfg = [], [], None
+    if alerty:
+        cfg, opis = _alerty_cfg()
+        put += ['WBA.CFG=%s' % cfg, 'WBALERT.DLL=%s' % K.zasob('dll', 'wb_alerty.dll')]
+        co.append('alerty (%s)' % opis)
+    if zegar:
+        put += ['WBCZAS.DLL=%s' % K.zasob('dll', 'wb_czas.dll')]
+        co.append('zegar GPS')
+    args = []
+    for p in put:
+        args += ['--put', p]
+    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--site', 'auto', '--dlla', K.zasob('dll', 'wb_start.dll'),
+         *args, log=log, opis='autostart: wb_start + %s' % ', '.join(co))
+    if cfg:
+        os.remove(cfg)
+    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', 'auto', log=log, opis='kontrola autostartu')
+
+
+def _alerty_cfg():
+    """wba.cfg z leafmod-dane/alerty.json -> (ścieżka pliku tymczasowego, opis host:port)"""
     try:
         c = json.load(open(ALERTY_JSON))
     except FileNotFoundError:
@@ -596,10 +618,7 @@ def _alerty(img, log, Z):
             c['host'], int(c.get('port', 80)), c.get('sciezka', '/api/leaf_alerty/p'), c['klucz'].lower(),
             int(c.get('co_ile', 180)), int(c.get('start', 90)), int(c.get('grzecznosc', 120))))
     os.chmod(cfg, 0o600)
-    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--site', 'auto', '--dlla', K.zasob('dll', 'wb_alerty.dll'),
-         '--put', 'WBA.CFG=%s' % cfg, log=log, opis='autostart + wba.dll + wba.cfg (%s:%s)' % (c['host'], c.get('port', 80)))
-    os.remove(cfg)
-    K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', 'auto', log=log, opis='kontrola autostartu')
+    return cfg, '%s:%s' % (c['host'], c.get('port', 80))
 
 
 def zbuduj(plan):
@@ -716,9 +735,10 @@ def zbuduj(plan):
     if plan.get('przyciski'):
         ui.naglowek('przyciski')
         _przyciski(dst, plan, log, Z)
-    if lt.get('alerty'):
-        ui.naglowek('alerty z Home Assistanta')
-        _alerty(dst, log, Z)
+    if lt.get('alerty') or lt.get('zegar'):
+        ui.naglowek('start z karty: %s' % ', '.join(x for x, w in (('alerty z Home Assistanta', lt.get('alerty')),
+                                                                     ('zegar z GPS', lt.get('zegar'))) if w))
+        _autostart(dst, log, Z, lt.get('alerty'), lt.get('zegar'))
     if lt.get('samoblokada'):
         # ostatni krok: zmienia tylko dwa banki obrazu B (tryb aktualizacji), obraz A i mapa bez zmian
         ui.naglowek('samoblokada karty (obraz B)')
