@@ -9,6 +9,7 @@
 - Pozycja menu „Miejsca ciekawe” (Cel i nagłówek listy) nazywa się „POI”.
 - `narzedzia/glos_odsluch.py`: komunikaty lektora do odsłuchu w przeglądarce (PL i EN), synteza tylko zmienionych klipów.
 - `narzedzia/glos_porownanie.py`: jeden komunikat we wszystkich polskich głosach Pipera i kilku ustawieniach, surowo i „jak w radiu”.
+- `narzedzia/glos_chatterbox.py`: to samo porównanie z Chatterbox Multilingual (GPU), z opcjonalnym klonowaniem głosu z próbki.
 
 **EN**
 - With a Polish skin the points-of-interest categories are in Polish (they were Italian: “BAR E PUB”,
@@ -18,6 +19,7 @@
 - The menu item “Miejsca ciekawe” (Destination and the list header) is called “POI”.
 - `narzedzia/glos_odsluch.py`: voice prompts to listen to in the browser (PL and EN), speaking only changed clips.
 - `narzedzia/glos_porownanie.py`: one prompt in every Polish Piper voice and several settings, raw and “as on the radio”.
+- `narzedzia/glos_chatterbox.py`: the same comparison with Chatterbox Multilingual (GPU), optionally cloning a voice from a sample.
 
 ## 0.6.2 (2026-12-24)
 

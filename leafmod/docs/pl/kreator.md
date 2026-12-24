@@ -106,3 +106,18 @@ Potrzebny jest katalog `~/leaf/work-pl-ui` z jednej budowy karty z polskim lekto
 komunikat po polsku i po angielsku, tak jak po obróbce zagra radio; kliknięcie słowa odtwarza sam klip.
 Kolejna budowa karty bierze poprawione nagrania. Klipy angielskie to nagrania fabryczne: tylko do
 odsłuchu u siebie.
+
+### Chatterbox (lepszy głos, GPU)
+
+`narzedzia/glos_chatterbox.py` robi to samo porównanie co `glos_porownanie.py`, silnikiem Chatterbox
+Multilingual (Resemble AI, MIT, polski w zestawie). Potrzebuje karty NVIDIA widocznej w WSL
+(`nvidia-smi`) i osobnego venv, kilka GB:
+
+```
+uv venv -q --python 3.12 ~/leaf/cb-venv
+uv pip install --python ~/leaf/cb-venv/bin/python chatterbox-tts
+~/leaf/cb-venv/bin/python narzedzia/glos_chatterbox.py [--probka moj-glos.wav]
+```
+
+`--probka`: 5–15 s czystej polskiej mowy jednej osoby; Chatterbox sklonuje ten głos. Bez próbki
+mówi wbudowanym głosem modelu. Każde nagranie ma niesłyszalny znak wodny (PerTh).
