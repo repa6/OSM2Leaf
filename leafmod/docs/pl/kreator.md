@@ -91,3 +91,18 @@ leafmod log OBRAZ|/dev/sdX [KATALOG]  # logi programów z karty (WB*.TXT, WB*.LO
 Na ekranie jest jedna linia na krok. Pełne wyjście poleceń trafia do logu
 (`~/leaf/karty/NAZWA.log`, `~/leaf/leafmod-dane/zestawy/*/budowa.log`). Wszystkie szczegóły
 na ekranie: `LEAFMOD_GADATLIWY=1 leafmod`.
+
+## Praca nad lektorem
+
+Komunikaty głosowe to klipy sklejane według tabeli nawigacji (1118 komunikatów z 688 klipów).
+Teksty klipów są w `OSM2Leaf/skins/polish-ui/voice-pl.tsv` (kolumna 3). Do odsłuchu na komputerze:
+
+```
+python3 narzedzia/glos_odsluch.py --synteza -o "/mnt/c/Users/<ty>/Downloads/navi leaf/glos"
+```
+
+Potrzebny jest katalog `~/leaf/work-pl-ui` z jednej budowy karty z polskim lektorem (Piper i głos).
+`--synteza` syntezuje tylko klipy, których tekst się zmienił. Wynik `glos/index.html` odtwarza każdy
+komunikat po polsku i po angielsku, tak jak po obróbce zagra radio; kliknięcie słowa odtwarza sam klip.
+Kolejna budowa karty bierze poprawione nagrania. Klipy angielskie to nagrania fabryczne: tylko do
+odsłuchu u siebie.

@@ -92,3 +92,18 @@ leafmod log IMAGE|/dev/sdX [DIR]    # logs of the programs on the card (WB*.TXT,
 The screen shows one line per step. The full output of every command goes to the log
 (`~/leaf/karty/NAME.log`, `~/leaf/leafmod-dane/zestawy/*/budowa.log`). Every detail on screen:
 `LEAFMOD_GADATLIWY=1 leafmod`.
+
+## Working on the voice
+
+Voice prompts are clips joined by the navigation's table (1118 prompts from 688 clips). The clip
+texts are in `OSM2Leaf/skins/polish-ui/voice-pl.tsv` (column 3). To listen on the computer:
+
+```
+python3 narzedzia/glos_odsluch.py --synteza -o "/mnt/c/Users/<you>/Downloads/navi leaf/glos"
+```
+
+It needs `~/leaf/work-pl-ui` from one card build with the Polish voice (Piper and the voice model).
+`--synteza` speaks only the clips whose text changed. The result `glos/index.html` plays every prompt
+in Polish and in English, processed as the radio will play it; clicking a word plays that clip alone.
+The next card build uses the corrected recordings. The English clips are factory recordings: for
+listening on your own computer only.
