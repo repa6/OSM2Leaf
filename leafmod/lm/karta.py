@@ -597,6 +597,14 @@ def zbuduj(plan):
     if sk and info['skorka']:
         # polski interfejs siedzi w slocie włoskim: rodzaje POI (z danych mapy, nie ze skórki) też po polsku
         ui.naglowek('polskie nazwy rodzajów POI')
+        tx = ['--tsv', K.zasob('teksty', 'poi-pl-it.tsv'), '--slot', 'it']
+        kod, _ = K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(), *tx, log=log, check=False,
+                      opis='menu: "Miejsca ciekawe" -> "POI"')
+        if kod:
+            ui.uwaga('pozycja menu zostaje "Miejsca ciekawe" (zobacz log)')
+        else:
+            K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(), '--check', tx[1], '--slot', 'it', log=log,
+                 opis='kontrola tekstu menu')
         kod, _ = K.py(K.narzedzie('poi_nazwy.py'), dst, '--osm2clarion', K.ustawienia()['osm2clarion'], log=log,
                       check=False, opis='rodzaje i kuchnie POI (ICADM001)')
         if kod:
