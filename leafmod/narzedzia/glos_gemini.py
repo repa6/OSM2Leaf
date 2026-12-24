@@ -134,8 +134,8 @@ def zapytanie(req, opis):
     raise Limit('limit zapytań nie odpuścił')
 
 
-def mow_cloud(auth, model, glos, styl, tekst):
-    body = {'audioConfig': {'audioEncoding': 'LINEAR16', 'sampleRateHertz': 24000},
+def mow_cloud(auth, model, glos, styl, tekst, rate=24000):
+    body = {'audioConfig': {'audioEncoding': 'LINEAR16', 'sampleRateHertz': rate},
             'input': {'text': tekst}, 'voice': {'languageCode': 'pl-PL', 'modelName': model, 'name': glos}}
     if styl:
         body['input']['prompt'] = styl
@@ -152,7 +152,7 @@ def mow_cloud(auth, model, glos, styl, tekst):
     if b[:4] == b'RIFF':
         with wave.open(io.BytesIO(b)) as w:
             return list(array.array('h', w.readframes(w.getnframes()))), w.getframerate()
-    return list(array.array('h', b[:len(b) // 2 * 2])), 24000
+    return list(array.array('h', b[:len(b) // 2 * 2])), rate
 
 
 def mow(key, model, glos, styl, tekst):

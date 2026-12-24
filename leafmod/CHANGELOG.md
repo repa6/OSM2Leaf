@@ -10,6 +10,7 @@
 - `narzedzia/glos_odsluch.py`: komunikaty lektora do odsłuchu w przeglądarce (PL i EN), synteza tylko zmienionych klipów.
 - `narzedzia/glos_porownanie.py`: jeden komunikat we wszystkich polskich głosach Pipera i kilku ustawieniach, surowo i „jak w radiu”.
 - `narzedzia/glos_chatterbox.py`: to samo porównanie z Chatterbox Multilingual (GPU), z opcjonalnym klonowaniem głosu z próbki.
+- `narzedzia/glos_gemini.py` (porównanie stylów Gemini TTS) i `narzedzia/lektor_gemini.py` (cały lektor z Gemini TTS przez Cloud Text-to-Speech, kontrola długości, `--zastosuj` dla kreatora). `zasoby/teksty/lektor-poprawki.tsv`: „Fotoradar.” zamiast żartu.
 
 **EN**
 - With a Polish skin the points-of-interest categories are in Polish (they were Italian: “BAR E PUB”,
@@ -20,6 +21,7 @@
 - `narzedzia/glos_odsluch.py`: voice prompts to listen to in the browser (PL and EN), speaking only changed clips.
 - `narzedzia/glos_porownanie.py`: one prompt in every Polish Piper voice and several settings, raw and “as on the radio”.
 - `narzedzia/glos_chatterbox.py`: the same comparison with Chatterbox Multilingual (GPU), optionally cloning a voice from a sample.
+- `narzedzia/glos_gemini.py` (Gemini TTS style comparison) and `narzedzia/lektor_gemini.py` (the whole voice from Gemini TTS via Cloud Text-to-Speech, length check, `--zastosuj` for the wizard). `zasoby/teksty/lektor-poprawki.tsv`: “Fotoradar.” instead of the joke.
 
 ## 0.6.2 (2026-12-24)
 
