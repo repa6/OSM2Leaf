@@ -49,7 +49,7 @@ charges data outside a bundle.
 | `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programs loaded by buttons (`WB3` always by TALK held) |
 | `WB.TXT`, `WB2.TXT`, `WB3.TXT` | program parameters: channel number, event numbers, memory address (written by the wizard) |
 | `WB_CAN.TXT` | battery screen and CAN logger log |
-| `WBLAD.BIN`, `WBLAD.CFG`, `WBLAD.POS`, `WBLAD.LOG` | station catalogue, chosen connectors, last GPS position and chargers screen log |
+| `WBLAD.BIN`, `WBLAD.CFG`, `WBLAD.KEY`, `WBLAD.POS`, `WBLAD.LOG`, `WBLAD.NET` | station catalogue, chosen connectors, Elocity key, last GPS position, chargers screen log and connection log |
 | `WB.LOG` etc. | logs of the channel, assistant and probes |
 | `WBSONDA.TXT` | BT/USB probe output |
 | `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | HA alerts (autostart), configuration, log, start counter |

@@ -332,7 +332,8 @@ static void naglowek(const char *tytul, u16 kolor)
     const char *p = g_poszrodlo == 1 ? "GPS" : g_poszrodlo == 2 ? "ostatnia pozycja" : "brak pozycji";
     n = scpy(b, p);
     u16 kol = g_poszrodlo == 1 ? C_GREY : C_AMBER;
-    if (g_siec == 1) { n += scpy(b + n, " · pobieram stan..."); }
+    if (g_siec == 1 && CE0(GetTickCount) - g_siec_od > 90000) { n += scpy(b + n, " · modem nie odpowiada"); kol = C_AMBER; }
+    else if (g_siec == 1) { n += scpy(b + n, " · pobieram stan..."); }
     else if (g_siec == 2) { n += scpy(b + n, " · stan z "); n += wdec(b + n, g_siec_hm / 60); b[n++] = ':'; b[n++] = '0' + g_siec_hm % 60 / 10; b[n++] = '0' + g_siec_hm % 10; }
     else if (g_siec == 3) { n += scpy(b + n, " · bez internetu"); }
     b[n] = 0;

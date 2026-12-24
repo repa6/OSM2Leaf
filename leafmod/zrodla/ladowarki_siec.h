@@ -14,6 +14,7 @@ IMPORT(RasEnumConnections); IMPORT(RasGetConnectStatus); IMPORT(RasEnumEntries);
 IMPORT(RasDial); IMPORT(RasHangUp); IMPORT(GetSystemTime); IMPORT(CeGenRandom);
 IMPORT(WS2__WSAStartup); IMPORT(WS2__socket); IMPORT(WS2__connect); IMPORT(WS2__send); IMPORT(WS2__recv);
 IMPORT(WS2__closesocket); IMPORT(WS2__gethostbyname); IMPORT(WS2__WSAGetLastError); IMPORT(WS2__setsockopt);
+IMPORT(WS2__ioctlsocket); IMPORT(WS2__select);
 
 #define ST_NIEZNANY 0
 #define ST_WOLNE 1
@@ -27,15 +28,30 @@ static volatile int g_szsel = -1, g_szstan;       /* szczegóły: rekord, 0 brak
 static volatile int g_szw, g_szz; static volatile u32 g_szac = BRAK_CENY, g_szdc = BRAK_CENY, g_szhm;
 static volatile u32 g_chce_szcz, g_chce_odsw;
 static char g_rx[100 * 1024];
-static void siec_log(const char *s, int v) { char b[96]; int n = scpy(b, s); b[n++] = ' '; n += wdec(b + n, v); line(b, n); }
+/* log sieci: osobny plik, zapis od razu (wątek sieci może utknąć w gnieździe; wtedy widać, na czym) */
+static void siec_txt(const char *s)
+{
+    static char b[160]; int n = 0;
+    u32 t = CE0(GetTickCount) / 100; char tb[12]; int tn = wdec(tb, t / 10); b[n++] = '['; for (int i = 0; i < tn; i++) b[n++] = tb[i]; b[n++] = '.'; b[n++] = '0' + t % 10; b[n++] = ']'; b[n++] = ' ';
+    while (*s && n < 150) b[n++] = *s++;
+    b[n++] = '\r'; b[n++] = '\n';
+    u32 f = CE(CreateFileW, U(L"\\SystemSD\\WBLAD.NET"), 0x40000000, 1, 0, 4, 0x80, 0);
+    if (f != 0xFFFFFFFF) { u32 wr; CE(SetFilePointer, f, 0, 0, 2); CE(WriteFile, f, U(b), n, U(&wr), 0); CE(CloseHandle, f); }
+}
+static void siec_log(const char *s, int v) { char b[120]; int n = scpy(b, s); b[n++] = ' '; n += wdec(b + n, v); b[n] = 0; siec_txt(b); }
 
 /* ----- platforma dla tls.c ----- */
+static struct { char host[32]; u32 ip; } g_dns[4];      /* adresy z poprzednich zapytań (DNS przez modem bywa wolny) */
 static u32 resolve(const char *host)
 {
+    for (int i = 0; i < 4; i++) { int k = 0; while (host[k] && host[k] == g_dns[i].host[k]) k++; if (!host[k] && !g_dns[i].host[k] && g_dns[i].ip) return g_dns[i].ip; }
+    char b[64]; int n = scpy(b, "DNS "); n += scpy(b + n, host); b[n] = 0; siec_txt(b);
     u32 he = CE(WS2__gethostbyname, U(host));
     if (!he) { siec_log("DNS blad", CE0(WS2__WSAGetLastError)); return 0; }
     u32 *list = *(u32 **)(he + 12);
-    return list && list[0] ? *(u32 *)list[0] : 0;
+    u32 ip = list && list[0] ? *(u32 *)list[0] : 0;
+    for (int i = 0; i < 4; i++) if (!g_dns[i].ip) { int k = 0; while (host[k] && k < 31) { g_dns[i].host[k] = host[k]; k++; } g_dns[i].host[k] = 0; g_dns[i].ip = ip; break; }
+    return ip;
 }
 int siec_polacz(const char *host, int port)
 {
@@ -45,7 +61,17 @@ int siec_polacz(const char *host, int port)
     u32 tv = 25000; CE(WS2__setsockopt, s, 0xFFFF, 0x1006, U(&tv), 4); CE(WS2__setsockopt, s, 0xFFFF, 0x1005, U(&tv), 4);
     u16 sa[8]; for (int i = 0; i < 8; i++) sa[i] = 0;
     sa[0] = 2; sa[1] = (u16)(((port & 0xff) << 8) | (port >> 8)); sa[2] = addr & 0xFFFF; sa[3] = addr >> 16;
-    if (CE(WS2__connect, s, U(sa), 16)) { siec_log("connect blad", CE0(WS2__WSAGetLastError)); CE(WS2__closesocket, s); return -1; }
+    /* connect z limitem czasu: bez tego zerwane połączenie modemu potrafi zawiesić wątek */
+    u32 nb = 1; CE(WS2__ioctlsocket, s, 0x8004667E, U(&nb));         /* FIONBIO */
+    u32 r = CE(WS2__connect, s, U(sa), 16);
+    if (r && CE0(WS2__WSAGetLastError) != 10035) { siec_log("connect blad", CE0(WS2__WSAGetLastError)); CE(WS2__closesocket, s); return -1; }   /* WSAEWOULDBLOCK */
+    if (r) {
+        u32 fw[2] = { 1, s }, fe[2] = { 1, s }, tvs[2] = { 20, 0 };
+        u32 k = CE(WS2__select, 0, 0, U(fw), U(fe), U(tvs));
+        if (k == 0 || k == 0xFFFFFFFF || fw[0] == 0) { siec_log("connect: brak odpowiedzi", k); CE(WS2__closesocket, s); return -1; }
+    }
+    nb = 0; CE(WS2__ioctlsocket, s, 0x8004667E, U(&nb));
+    siec_txt("polaczono");
     return (int)s;
 }
 int siec_wyslij(int fd, const void *b, int n) { return (int)CE(WS2__send, (u32)fd, U(b), n, 0); }
@@ -76,6 +102,8 @@ void siec_losowe(unsigned char *b, int n)
     for (int i = 0; i < n; i++) { t = t * 1103515245u + 12345u; b[i] ^= (u8)(t >> 16); }
 }
 
+void siec_krok(const char *opis) { siec_txt(opis); }
+
 /* ----- modem ----- */
 #define RAS_CONNECTED 0x2000
 static u32 net_up(u32 *nasze)
@@ -85,10 +113,10 @@ static u32 net_up(u32 *nasze)
     if (!CE(RasEnumConnections, U(con), U(&cb), U(&cnt)))
         for (u32 i = 0; i < cnt && i < 8; i++) {
             static u32 st[304 / 4]; st[0] = 304;
-            if (!CE(RasGetConnectStatus, con[i * 13 + 1], U(st)) && st[1] == RAS_CONNECTED) { line("modem: jest polaczenie", 22); return con[i * 13 + 1]; }
+            if (!CE(RasGetConnectStatus, con[i * 13 + 1], U(st)) && st[1] == RAS_CONNECTED) { siec_txt("modem: jest polaczenie"); return con[i * 13 + 1]; }
         }
     static u32 ent[48 / 4 * 4]; ent[0] = 48; cb = sizeof(ent); cnt = 0;
-    if (CE(RasEnumEntries, 0, 0, U(ent), U(&cb), U(&cnt)) || !cnt) { line("modem: brak wpisu RAS", 21); return 0; }
+    if (CE(RasEnumEntries, 0, 0, U(ent), U(&cb), U(&cnt)) || !cnt) { siec_txt("modem: brak wpisu RAS"); return 0; }
     static u32 dp[1464 / 4]; for (u32 k = 0; k < 1464 / 4; k++) dp[k] = 0;
     dp[0] = 1464; WCHAR *w = (WCHAR *)((char *)dp + 4); const WCHAR *nm = (const WCHAR *)((char *)ent + 4);
     for (int k = 0; k < 20 && nm[k]; k++) w[k] = nm[k];
@@ -199,14 +227,17 @@ static void elocity_prostokat(void)
     siec_log("  pozycji", poz); siec_log("  dopasowanych do katalogu", dop);
 }
 
+static volatile u32 g_siec_od;                     /* początek bieżącego pobierania */
 static void aktualizuj(void)
 {
-    g_siec = 1;
+    g_siec = 1; g_siec_od = CE0(GetTickCount);
     u32 nasze, h = net_up(&nasze);
     if (!h) { g_siec = 3; return; }
     u32 t = CE0(GetTickCount);
     for (u32 i = 0; i < g_n; i++) g_st[i] = ST_NIEZNANY;
+    siec_txt("EIPA nearest...");
     eipa_najblizsze();
+    siec_txt("Elocity...");
     elocity_prostokat();
     if (nasze) CE(RasHangUp, h);
     siec_log("stan na zywo ms", CE0(GetTickCount) - t);
@@ -281,7 +312,7 @@ static void siec_start(void)
         while (rd && (g_klucz[rd - 1] == '\r' || g_klucz[rd - 1] == '\n' || g_klucz[rd - 1] == ' ')) rd--;
         g_klucz[rd] = 0; g_mak = rd > 8;
     }
-    line(g_mak ? "siec: klucz Elocity jest" : "siec: bez klucza Elocity (tylko EIPA)", g_mak ? 24 : 37);
+    siec_txt(g_mak ? "=== siec: klucz Elocity jest" : "=== siec: bez klucza Elocity (tylko EIPA)");
     u32 h = CE(CreateThread, 0, 0, U(siec_watek), 0, 0, 0);
     if (h) CE(CloseHandle, h);
 }

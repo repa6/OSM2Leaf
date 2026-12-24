@@ -49,7 +49,7 @@ rozlicza transfer poza pakietem.
 | `WB.DLL`, `WB2.DLL`, `WB3.DLL` | programy ładowane przez przyciski (`WB3` zawsze przez TALK przytrzymany) |
 | `WB.TXT`, `WB2.TXT`, `WB3.TXT` | parametry programu: numer kanału, numery zdarzeń, adres w pamięci (zapisuje kreator) |
 | `WB_CAN.TXT` | log ekranu baterii i rejestratora CAN |
-| `WBLAD.BIN`, `WBLAD.CFG`, `WBLAD.POS`, `WBLAD.LOG` | katalog stacji, wybrane złącza, ostatnia pozycja GPS i log ekranu ładowarek |
+| `WBLAD.BIN`, `WBLAD.CFG`, `WBLAD.KEY`, `WBLAD.POS`, `WBLAD.LOG`, `WBLAD.NET` | katalog stacji, wybrane złącza, klucz Elocity, ostatnia pozycja GPS, log ekranu ładowarek i log połączeń |
 | `WB.LOG` itd. | logi kanału, asystenta, sondy |
 | `WBSONDA.TXT` | wynik sondy BT/USB |
 | `WBA.DLL`, `WBA.CFG`, `wba.log`, `wba.cnt` | alerty z HA (autostart), konfiguracja, log, licznik startów |

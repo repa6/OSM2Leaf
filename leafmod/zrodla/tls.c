@@ -124,6 +124,7 @@ int tls_get(const char *host, const char *sciezka, const char *naglowki, char *o
 
     g_fd = siec_polacz(host, 443);
     if (g_fd < 0) return -1;
+    siec_krok("TLS start");
     br_ssl_client_init_full(&sc, &xc, TAs, TAs_NUM);
     ko.vt = &KO_VT;
     br_ssl_engine_set_x509(&sc.eng, &ko.vt);
@@ -135,6 +136,7 @@ int tls_get(const char *host, const char *sciezka, const char *naglowki, char *o
     if (br_sslio_write_all(&ioc, req, n) < 0 || br_sslio_flush(&ioc) < 0) {
         tls_ostatni_blad = br_ssl_engine_last_error(&sc.eng); siec_zamknij(g_fd); return -2;
     }
+    siec_krok("TLS zapytanie wyslane");
     int tot = 0;
     for (;;) {
         if (tot >= max - 1) { siec_zamknij(g_fd); return -4; }

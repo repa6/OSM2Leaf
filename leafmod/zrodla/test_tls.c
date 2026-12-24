@@ -32,6 +32,7 @@ void siec_czas(unsigned *dni, unsigned *sek)
     time_t t = time(0);
     *dni = (unsigned)(t / 86400) + 719528; *sek = (unsigned)(t % 86400);
 }
+void siec_krok(const char *o) { if (getenv("KROKI")) printf("  %s\n", o); }
 void siec_losowe(unsigned char *b, int n) { FILE *f = fopen("/dev/urandom", "rb"); if (!f || fread(b, 1, n, f) != (size_t)n) exit(9); fclose(f); }
 
 static char buf[2 * 1024 * 1024];
