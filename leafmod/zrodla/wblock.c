@@ -19,6 +19,10 @@
  *  - karta już z hasłem tego auta: nic nie zmienia (odblokowanie: Ustawienia > Inne).
  *  - nie da się odczytać PIN-u / blok PROD bez podpisu / PIN pusty: nic nie zmienia.
  *  - PIN nigdy nie trafia na ekran, do logu ani na kartę; po użyciu jest zerowany.
+ *  - przed sprawdzeniem karty czeka (do 20 s), aż pojawi się DSK1: (wcześniej za szybkie
+ *    sprawdzenie brało zablokowaną kartę za kartę bez hasła),
+ *  - na końcu po 8 s sam naciska fabryczne Yes (RESTART): kasuje żądanie aktualizacji
+ *    i restartuje radio, więc kolejne uruchomienie jest już zwykłe.
  * Log (bez PIN-u): \SystemSD\wblock.log.
  *
  * Marker dla card_selflock.py: "MAP CARD LOCK".
@@ -29,7 +33,9 @@
 IMPORT(CreateFileW); IMPORT(CloseHandle); IMPORT(DeviceIoControl); IMPORT(WriteFile);
 IMPORT(SetFilePointer); IMPORT(FlushFileBuffers); IMPORT(Sleep); IMPORT(GetLastError);
 IMPORT(LoadLibraryW); IMPORT(GetProcAddressW); IMPORT(FreeLibrary); IMPORT(QueryAPISetID);
-IMPORT(GetTickCount);
+IMPORT(GetTickCount); IMPORT(mouse_event);
+IMPORT(EnumWindows); IMPORT(GetWindow); IMPORT(GetClassNameW); IMPORT(GetWindowTextW); IMPORT(GetWindowRect);
+IMPORT(IsWindowVisible); IMPORT(PostMessageW); IMPORT(SendMessageW); IMPORT(FindWindowW);
 
 #define W 800
 #define H 480
@@ -44,6 +50,8 @@ IMPORT(GetTickCount);
 #define SD_UNLOCK     0x8003201Cu
 #define SDC_INIT      0x80032004u
 #define AUTO_LOCK_S   10
+#define DSK_WAIT_S    20      /* DSK1: pojawia się kilka s po starcie trybu aktualizacji */
+#define AUTO_RESTART_S 8
 
 /* kolory (RGB565): funkcyjne jak w G1000 */
 #define C_BG     0x0000
@@ -219,6 +227,16 @@ static void countdown(int s)               /* "Start za N s" w jednym miejscu */
     unlock_fb();
 }
 
+static void restart_countdown(int s)       /* pod przyciskiem RESTART */
+{
+    if (!lock_fb()) return;
+    char b[48]; int n = scpy(b, "Restart za "); if (s >= 10) b[n++] = '0' + s / 10; b[n++] = '0' + s % 10;
+    n += scpy(b + n, " s"); b[n] = 0;
+    fill(380, 418, 400, 28, C_BG);
+    text(&f20m, 380, 420, b, C_AMBER, C_BG);
+    unlock_fb();
+}
+
 /* Pod naszym ekranem działa fabryczny UpdateMng z pytaniem "cancel the update?" i przyciskiem
  * Yes w tym miejscu (800x480: x 180-358, y 366-416). Yes kasuje żądanie aktualizacji w NOR (rekord
  * VEUP) i restartuje radio - fabryczna droga wyjścia. Rysujemy w tym miejscu przycisk, dotyk
@@ -268,6 +286,89 @@ static u32 sd_ioctl(u32 code, unsigned char *pwd)
     logkv(ok ? "ioctl ok" : "ioctl err", ok ? code : e);
     return ok;
 }
+static int wait_dsk(void)                  /* czekaj, aż sterownik karty wystawi DSK1: */
+{
+    for (int i = 0; i < DSK_WAIT_S * 2; i++) {
+        u32 h = CE(CreateFileW, U(L"DSK1:"), 0x80000000u, 3, 0, 3, 0, 0);
+        if (h != 0xFFFFFFFF) { CE(CloseHandle, h); logkv("DSK1 gotowy po ms", i * 500); return 1; }
+        CE(Sleep, 500);
+    }
+    logkv("DSK1 brak, ostatni blad", CE0(GetLastError));
+    return 0;
+}
+static void logw(const char *tag, u32 h)    /* klasa, tytuł i prostokąt okna do logu */
+{
+    WCHAR w[40]; char b[120]; int n = scpy(b, tag);
+    u32 r[4] = { 0, 0, 0, 0 };
+    CE(GetWindowRect, h, U(r));
+    int k = CE(GetClassNameW, h, U(w), 39); n += scpy(b + n, " cls=");
+    for (int i = 0; i < k && n < 70; i++) b[n++] = w[i] < 128 ? (char)w[i] : '?';
+    k = CE(GetWindowTextW, h, U(w), 39); n += scpy(b + n, " txt=");
+    for (int i = 0; i < k && n < 100; i++) b[n++] = w[i] < 128 ? (char)w[i] : '?';
+    b[n] = 0; logln(b);
+    logkv("  rect l", r[0]); logkv("  rect t", r[1]); logkv("  rect r", r[2]); logkv("  rect b", r[3]);
+}
+#define YES_X 269
+#define YES_Y 391
+static u32 g_yes;                           /* okno-przycisk Yes, jeśli jest osobnym oknem */
+static void scan_children(u32 parent, int depth)
+{
+    for (u32 c = CE(GetWindow, parent, 5); c && depth < 3; c = CE(GetWindow, c, 2)) {   /* GW_CHILD, GW_HWNDNEXT */
+        logw(depth ? "    child2" : "  child", c);
+        u32 r[4] = { 0, 0, 0, 0 }; CE(GetWindowRect, c, U(r));
+        if ((int)r[0] <= YES_X && YES_X < (int)r[2] && (int)r[1] <= YES_Y && YES_Y < (int)r[3]) g_yes = c;
+        scan_children(c, depth + 1);
+    }
+}
+static u32 g_top[8]; static int g_ntop;
+static int enum_cb(u32 h, u32 lp)
+{
+    if (g_ntop < 8) { g_top[g_ntop++] = h; logw(CE(IsWindowVisible, h) ? "top+" : "top-", h); scan_children(h, 0); }
+    return 1;
+}
+/* Fabryczne wyjście z trybu aktualizacji: "naciśnij" Yes programu UpdateMng (to samo, co dotyk
+ * przycisku RESTART). UpdateMng kasuje żądanie aktualizacji (rekord VEUP) i restartuje radio.
+ * CApi_SetBootMode(0) samo tego nie robi (w aucie radio wróciło do trybu aktualizacji).
+ * Dotyk dostarczamy jak kepdrv: WM_LBUTTONDOWN/UP do okna AUIAPP (sprawdzone w emulatorze). */
+static void press_yes(void)
+{
+    logln("auto RESTART (Yes UpdateMng)");
+    u32 aui = CE(FindWindowW, U(L"AUIAPP"), 0);      /* kepdrv wysyła dotyk do okna AUIAPP */
+    logkv("AUIAPP", aui);
+    if (aui) {
+        u32 lp = ((u32)YES_Y << 16) | YES_X;
+        CE(PostMessageW, aui, 0x0201, 1, lp);        /* WM_LBUTTONDOWN */
+        CE(Sleep, 150);
+        CE(PostMessageW, aui, 0x0202, 0, lp);        /* WM_LBUTTONUP */
+        flush();
+        return;
+    }
+    g_ntop = 0; g_yes = 0;                           /* bez AUIAPP: szukaj okna pod punktem */
+    CE(EnumWindows, U(enum_cb), 0);
+    flush();
+    if (g_yes) {                                     /* przycisk jako okno: BM_CLICK */
+        logw("Yes =", g_yes); flush();
+        CE(PostMessageW, g_yes, 0x00F5, 0, 0);
+        return;
+    }
+    for (int i = 0; i < g_ntop; i++) {               /* inaczej: klik w oknie pod punktem */
+        u32 r[4] = { 0, 0, 0, 0 }; CE(GetWindowRect, g_top[i], U(r));
+        if (!((int)r[0] <= YES_X && YES_X < (int)r[2] && (int)r[1] <= YES_Y && YES_Y < (int)r[3])) continue;
+        u32 lp = ((u32)(YES_Y - (int)r[1]) << 16) | (u32)(YES_X - (int)r[0]);
+        logw("klik w", g_top[i]); flush();
+        CE(PostMessageW, g_top[i], 0x0201, 1, lp);   /* WM_LBUTTONDOWN */
+        CE(Sleep, 120);
+        CE(PostMessageW, g_top[i], 0x0202, 0, lp);   /* WM_LBUTTONUP */
+        return;
+    }
+    u32 x = YES_X * 65535u / 800u, y = YES_Y * 65535u / 480u;   /* ostatnia próba: zdarzenie myszy */
+    logln("mouse_event"); flush();
+    CE(mouse_event, 0x8001u, x, y, 0, 0);
+    CE(Sleep, 50);
+    CE(mouse_event, 0x8003u, x, y, 0, 0);
+    CE(Sleep, 120);
+    CE(mouse_event, 0x8005u, x, y, 0, 0);
+}
 static int has_our_pwd(unsigned char *pwd)
 {
     if (!sd_ioctl(SD_LOCK, pwd)) return 0;
@@ -297,7 +398,7 @@ static int read_pin(unsigned char *pin)
 /* ---------------- program ---------------- */
 int WinMainCRTStartup(u32 inst, u32 prev, u32 cmd, u32 show)
 {
-    logln("wblock 2 start");
+    logln("wblock 3 start");
     g_disp = disp_init();
     banner();
 
@@ -307,7 +408,12 @@ int WinMainCRTStartup(u32 inst, u32 prev, u32 cmd, u32 show)
 
     init_sd();
     unsigned char pin[PIN_LEN];
-    if (!read_pin(pin)) {
+    int dsk = wait_dsk();
+    if (!dsk) {
+        say("Nie widzę karty (DSK1).", C_RED);
+        say("Karta bez zmian.", C_WHITE);
+        for (volatile unsigned char *p = pin; p < pin + PIN_LEN; p++) *p = 0;
+    } else if (!read_pin(pin)) {
         say("Nie mogę odczytać PIN-u jednostki.", C_RED);
         say("Karta bez zmian.", C_WHITE);
     } else if (has_our_pwd(pin)) {
@@ -336,8 +442,12 @@ int WinMainCRTStartup(u32 inst, u32 prev, u32 cmd, u32 show)
     if (maly) say("Wyłącz i włącz auto.", C_AMBER);
     else { g_y += 10; say_big("WYŁĄCZ I WŁĄCZ AUTO", C_AMBER); }
     restart_btn();
-    logln("wblock 2 end");
+    logln("wblock 3 end");
     flush();
+    if (dsk) {                                   /* sam wyjdź z trybu aktualizacji */
+        for (int s = AUTO_RESTART_S; s > 0; s--) { restart_countdown(s); CE(Sleep, 1000); }
+        press_yes();
+    }
     for (;;) CE(Sleep, 500);
     return 0;
 }

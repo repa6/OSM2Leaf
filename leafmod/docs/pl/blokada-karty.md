@@ -28,24 +28,37 @@ oryginał).
 2. Pojawi się pytanie „Do you wish to cancel the update?”. **Nie odpowiadaj.** Wyjmij starą kartę
    i włóż nową do gniazda B.
 3. Wyłącz i włącz auto. Pojawi się ekran **BLOKADA KARTY MAPY**: po 10 s komunikat „ZABLOKOWANA”.
-4. Dotknij **RESTART** albo wyłącz i włącz auto. Mapa startuje z nowej karty.
+4. Po kolejnych 8 s radio samo „naciska” fabryczny przycisk „Yes” programu aktualizacji (pod
+   przyciskiem RESTART): kasuje on żądanie aktualizacji i restartuje radio. Mapa startuje z nowej
+   karty. Możesz też dotknąć **RESTART** od razu.
 
-Jeśli po restarcie znów jest ekran blokady z komunikatem „Karta jest już zablokowana…”, radio zostało
-w trybie aktualizacji: dotknij RESTART. Pod spodem jest fabryczny przycisk „Yes” programu aktualizacji,
-który kasuje żądanie aktualizacji i restartuje radio.
+Od wersji 0.6.1 ekran blokady czeka, aż karta będzie gotowa, zanim sprawdzi hasło (wcześniej
+zdarzało się, że zablokowaną już kartę uznawał za kartę bez hasła i pokazywał błąd), i sam wychodzi
+z trybu aktualizacji. Samo `CApi_SetBootMode(0)` w aucie tego nie robiło.
 
 Jeśli pojawi się „NIE ZABLOKOWANO”: włóż starą kartę i dotknij RESTART. W radiu nic się nie zmieniło.
 
 ## Odblokowanie (żeby odczytać kartę w PC)
 
 **Ustawienia > Inne > Odblokuj kartę SD z mapami > OK** → „Karta z mapami odblokowana”. Mapy działają
-do wyłączenia auta. Po wyjęciu karty czytnik w PC ją odczyta. Żeby wróciła do auta, powtórz
+do wyłączenia auta. Wyłącz auto, wyjmij kartę: czytnik w PC ją odczyta.
+
+**Na X210ECNI.181 z samoblokadą** (od 0.6.1) odblokowanie od razu ustawia też żądanie aktualizacji
+oprogramowania, tak samo jak fabryczne menu serwisowe (rekord VEUP w pamięci radia, słowo 0x5A; robi
+to `wbveup.dll`, log w `wbveup.log`). Po włożeniu karty z powrotem radio przy następnym starcie wejdzie
+w tryb aktualizacji, ekran blokady zablokuje kartę i sam zrestartuje radio. Nie potrzebujesz starej
+karty ani LeafSDTools. Uwaga: dopóki karta nie wróci, radio przy każdym starcie wchodzi w tryb
+aktualizacji. Wkładaj z powrotem **tę samą kartę leafmod** (z obrazem B z samoblokadą), nie oryginał.
+Jeśli chcesz użyć oryginalnej karty, na pytanie „Do you wish to cancel the update?” odpowiedz „Yes”.
+
+Na innych wersjach (albo bez samoblokady) po odblokowaniu, żeby karta wróciła do auta, powtórz
 pierwsze włożenie, kroki 1-4.
 
 ## Gdy coś pójdzie źle
 
 - **Oryginalna karta** zawsze przywraca radio do stanu fabrycznego: leafmod nie zmienia pamięci
-  wewnętrznej radia. Jedyne zapisy to fabryczne wywołania (tryb rozruchu, przycisk „Yes” aktualizacji).
+  wewnętrznej radia poza żądaniem aktualizacji: zapisuje je odblokowanie z menu (rekord VEUP, tak jak
+  fabryczne menu serwisowe), a kasuje fabryczny przycisk „Yes” aktualizacji.
 - **Radio utknęło w trybie aktualizacji**: włóż oryginalną kartę; fabryczny program aktualizacji
   pozwala anulować aktualizację.
 - **Brak działającej karty** (zgubiona, uszkodzona): bez niej nie wejdziesz w tryb aktualizacji.

@@ -491,7 +491,8 @@ def rozwiaz(ob, wz=None):
         A['zdarzenia'] = {n: z.get(n) for n in (
             'SK_HWK_VR_SHORT_PRESS', 'SK_HWK_VR_LONG_PRESS', 'SK_HWK_ARRIVE_AREA_CLICK', 'SK_HWK_EV_CLICK',
             'SK_HWK_MAP_CLICK', 'SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK', 'SK_SCT_FAVORITE_LIST_CLICK',
-            'SK_SCT_AGREE_CLICK', 'SK_OTH_SCREEN_UNLOCK')}
+            'SK_SCT_AGREE_CLICK', 'SK_OTH_SCREEN_UNLOCK',
+            'CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR', 'CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR')}
         A['stany'] = {n: stany.get(n) for n in ('CWS_INFO_FAVORITE_CHANNEL_LIST_INI',)}
     except Exception as e:          # brak OSM2Leaf nk_decomp albo inny układ .data
         A['zdarzenia_opis'] = 'nie odczytano tablicy nazw zdarzeń ScreenStateCC (%s)' % type(e).__name__

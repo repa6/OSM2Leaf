@@ -493,7 +493,9 @@ def _przyciski(img, plan, log, Z):
                 p = '%d,%d,0x%x' % (par, st['CWS_INFO_FAVORITE_CHANNEL_LIST_INI'], zd['SK_SCT_FAVORITE_LIST_CLICK'])
             elif akcja == 'bateria':
                 przyc_bat = [k for k, v in przyc.items() if v.get('akcja') == 'bateria'][0]
-                p = '0x%x,0x%x' % (zd[ZG.PRZYCISK_ZDARZENIE[przyc_bat]], A['EVH_IAT'])
+                p = '0x%x,0x%x,0x%x,0x%x' % (zd[ZG.PRZYCISK_ZDARZENIE[przyc_bat]], A['EVH_IAT'],
+                                              zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0,
+                                              zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0)
             elif akcja == 'serwis':
                 p = '0x%x,0x%x' % (zd['SK_HWK_MAP_CLICK'], zd['SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK'])
             else:
@@ -509,6 +511,14 @@ def _przyciski(img, plan, log, Z):
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola łatki BT_MGR')
     K.py(K.narzedzie('leaf_hook.py'), img, '--adresy', Z['adresy_json'], '--check', '--site', ','.join(sites), *(['--site2', ','.join(s2)] if s2 else []),
          log=log, opis='kontrola przycisków')
+
+
+def _wbveup(img, log):
+    """\\SystemSD\\wbveup.dll: po odblokowaniu z menu ustawia żądanie aktualizacji (samoblokada po włożeniu)."""
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    K.run(['mcopy', '-o', '-i', '%s@@%d' % (img, off), K.zasob('dll', 'wb_veup.dll'), '::wbveup.dll'], log=log, env=env,
+          opis='wbveup.dll (tryb aktualizacji po odblokowaniu)')
 
 
 def _doom(img, log):
@@ -595,15 +605,26 @@ def zbuduj(plan):
     if lt.get('odblokowanie'):
         if True:
             ui.naglowek('odblokowanie karty z menu')
-            kod, _ = K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], log=log, check=False, opis='łatka Navi.exe (DSK8->DSK1, bez formatu)')
+            veup = []
+            if lt.get('samoblokada'):           # po odblokowaniu: tryb aktualizacji, karta po włożeniu sama się blokuje
+                kod, _ = K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], '--veup', log=log, check=False,
+                              opis='łatka Navi.exe (DSK8->DSK1, bez formatu, potem tryb aktualizacji)')
+                if kod:
+                    ui.uwaga('odblokowanie z trybem aktualizacji tylko na X210ECNI.181 - zwykłe odblokowanie')
+                else:
+                    veup = ['--veup']
+                    _wbveup(dst, log)
+            if not veup:
+                kod, _ = K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], log=log, check=False, opis='łatka Navi.exe (DSK8->DSK1, bez formatu)')
             if kod:
                 ui.uwaga('odblokowanie z menu: bajty nie pasują do tej wersji Navi.exe - pominięte')
             else:
-                K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola odblokowania')
+                K.py(K.narzedzie('card_unlock.py'), dst, '--adresy', Z['adresy_json'], '--check', *veup, log=log, opis='kontrola odblokowania')
                 # teksty pozycji menu i okienek: angielski zawsze, polski (slot włoski) przy polskiej skórce
-                tx = ['--tsv', K.zasob('teksty', 'odblokowanie-en.tsv'), '--slot', 'en']
+                pref = 'odblokowanie-veup' if veup else 'odblokowanie'
+                tx = ['--tsv', K.zasob('teksty', pref + '-en.tsv'), '--slot', 'en']
                 if sk and info['skorka']:
-                    tx += ['--tsv', K.zasob('teksty', 'odblokowanie-pl-it.tsv'), '--slot', 'it']
+                    tx += ['--tsv', K.zasob('teksty', pref + '-pl-it.tsv'), '--slot', 'it']
                 kod, _ = K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(), *tx, log=log, check=False,
                               opis='teksty menu: "Odblokuj kartę SD z mapami"')
                 if kod:

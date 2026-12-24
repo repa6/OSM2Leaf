@@ -43,6 +43,39 @@ EDITS = [
 ]
 
 
+# --veup (tylko X210ECNI.181): zamiast samego pominięcia formatu ładuje \SystemSD\wbveup.dll, który
+# ustawia żądanie aktualizacji (rekord VEUP), więc po włożeniu karty z powrotem radio uruchamia
+# samoblokadę (wblock.exe z obrazu B) i karta sama się blokuje. Ścieżkę DLL trzymamy w końcówce
+# strony .text Navi.exe za vsize (0x55d40a; strona mapowana, kod jej nie używa).
+VEUP_FMT_VA = 0x004ddd6e
+VEUP_FMT_FAB = bytes.fromhex("10d30b4309000820f2890ed80fd30b4382640820ec89")
+VEUP_FMT_OLD = bytes.fromhex("11a00900") + VEUP_FMT_FAB[4:]          # stara łatka 4 (bez VEUP)
+VEUP_STR_VA = 0x0055d500
+VEUP_LL_STUB = 0x0053ac34                                           # import LoadLibraryW w Navi.exe
+VEUP_FMT_NEW = (bytes.fromhex("03d4"      # mov.l @(0x4ddd7c),r4 : ścieżka DLL
+                              "03d3"      # mov.l @(0x4ddd80),r3 : LoadLibraryW
+                              "0b43"      # jsr @r3
+                              "0900"      # nop
+                              "0da0"      # bra 0x4ddd94 (wynik jak po samym CLR_PWD)
+                              "01e0"      # mov #1,r0 (CLR_PWD się udał, inaczej nie byłoby nas tu)
+                              "0900")     # wyrównanie
+                + struct.pack("<II", VEUP_STR_VA, VEUP_LL_STUB))
+VEUP_STR = "\\SystemSD\\wbveup.dll\0".encode("utf-16le")
+VEUP_STR_FAB = bytes.fromhex("d9db530cf352e163896f8009eb5618521eb0d01c358ae802a7d9fca48039aca4d840fceeab5b017e5012")
+ALT = {}                                                            # VA -> inne dopuszczalne "fabryczne"
+
+
+def wlacz_veup():
+    global EDITS
+    if [e[0] for e in EDITS] != [0x001cec58, 0x004bf1be, 0x004ddd5a, 0x004ddd6e] or OBASE != 0xa85200:
+        sys.exit("--veup: tylko X210ECNI.181 (adresy tej karty są inne)")
+    EDITS = EDITS[:3] + [
+        (VEUP_FMT_VA, VEUP_FMT_FAB, VEUP_FMT_NEW, "po CLR_PWD: LoadLibraryW(wbveup.dll), bez formatu"),
+        (VEUP_STR_VA, VEUP_STR_FAB, VEUP_STR, "ścieżka \\SystemSD\\wbveup.dll (koniec strony .text)"),
+    ]
+    ALT[VEUP_FMT_VA] = VEUP_FMT_OLD
+
+
 def ustaw(A):
     """Adresy z adresy.py (JSON z karty źródłowej) zamiast stałych X210ECNI.181."""
     global OBASE, EDITS
@@ -67,6 +100,8 @@ def stan(body, undo=False):
     for va, fab, new, opis in EDITS:
         o = va + OBASE
         cur = bytes(body[o:o + len(fab)])
+        if cur == ALT.get(va):
+            cur = fab
         s = "fabryka" if cur == fab else "po łatce" if cur == new else "nieznane"
         out.append((va, opis, s))
     return out
@@ -88,6 +123,8 @@ def przetworz(path, check=False, undo=False):
                 o = va + OBASE
                 cur = bytes(body[o:o + len(fab)])
                 want_from, want_to = (new, fab) if undo else (fab, new)
+                if cur == ALT.get(va):
+                    cur = fab
                 if cur not in (fab, new):
                     sys.exit("0x%x VA 0x%08x: nieoczekiwane bajty %s (fabryka %s) - inna wersja?"
                              % (base, va, cur.hex(), fab.hex()))
@@ -153,11 +190,15 @@ def main():
     ap.add_argument("--check", action="store_true", help="tylko pokaż stan, nie zapisuj")
     ap.add_argument("--undo", action="store_true", help="przywróć bajty fabryczne")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--veup", action="store_true",
+                    help="po odblokowaniu ustaw tryb aktualizacji (samoblokada po włożeniu karty; tylko .181)")
     ap.add_argument("--adresy", help="JSON z adresy.py (karta źródłowa); bez tego stałe X210ECNI.181")
     a = ap.parse_args()
     if a.adresy:
         import json
         ustaw(json.load(open(a.adresy)))
+    if a.veup:
+        wlacz_veup()
     if a.selftest:
         return selftest()
     if not a.image:

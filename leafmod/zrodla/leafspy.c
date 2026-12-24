@@ -29,7 +29,9 @@ IMPORT(ReadFile); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingl
 static u32 MYPL = 5;                 /* w aucie widoczna jest tylko P5 (P6..P8 nie trafiają na ekran) */
 #define NSAVE 40
 static volatile u32 *IAT_EVENTHANDLER = (volatile u32 *)0x01cd81e4;   /* .181; inna wersja: 2. liczba w wbN.txt */
-static u32 EV_RANGE = 0x086a;   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
+static u32 EV_RANGE = 0x086a;
+/* kamera cofania (CAMERA_CC_ITR_VIDEO_SCREEN_ON/OFF_REAR, .181: 0x68/0x67): ekran znika przy wstecznym */
+static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067;   /* przycisk przełączający: z pliku o nazwie DLL (leafmod), domyślnie niebieski */
 #define RAM_LO 0x08000000u
 #define STRIDE 0x5c
 #define NREC 18
@@ -57,6 +59,7 @@ static u32 EV_RANGE = 0x086a;   /* przycisk przełączający: z pliku o nazwie D
 /* ---------------- stan ---------------- */
 static void *g_hinst;
 static u32 g_started, g_tab, g_ramhi = 0x10000000u;
+static volatile u32 g_cam, g_camhid, g_ncam;
 static volatile u32 g_want, g_visible, g_ready, g_lastacc, g_ev, g_front, g_nshow, g_nhide;
 #define KEYLOG 16
 static volatile u32 g_keyt[KEYLOG], g_keyacc[KEYLOG], g_keyw;   /* naciśnięcia do logu (zapisuje worker) */
@@ -379,10 +382,19 @@ static u32 keeper(void *arg)                 /* pilnuje, żeby nasza płaszczyzn
 /* ---------------- przycisk ---------------- */
 static void hook_evh(u32 ctx, u32 id)
 {
+    if (EV_CAMON && id == EV_CAMON) {             /* wsteczny: obraz z kamery ma pierwszeństwo */
+        g_cam = 1; g_ncam++;
+        if (g_want) { g_want = 0; g_camhid = 1; }
+        if (g_ev) CE(EventModify, g_ev, 3);
+    } else if (EV_CAMOFF && id == EV_CAMOFF) {     /* koniec cofania: wróć, jeśli ekran był otwarty */
+        g_cam = 0; g_ncam++;
+        if (g_camhid) { g_camhid = 0; if (g_ready) g_want = 1; }
+        if (g_ev) CE(EventModify, g_ev, 3);
+    }
     if (id == EV_RANGE) {
         u32 t = CE0(GetTickCount);
         u32 acc = (t - g_lastacc > 400);         /* odbicia liczone od ostatniego PRZYJĘTEGO naciśnięcia */
-        if (acc) { g_lastacc = t; if (g_ready) g_want ^= 1; if (g_ev) CE(EventModify, g_ev, 3); }   /* SetEvent: obudź worker od razu */
+        if (acc) { g_lastacc = t; if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; if (g_ev) CE(EventModify, g_ev, 3); }   /* przy kamerze tylko zapamiętaj; SetEvent: obudź worker */
         u32 w = g_keyw; { g_keyt[w % KEYLOG] = t; g_keyacc[w % KEYLOG] = acc; g_keyw = w + 1; }
     }
     const u32 a[4] = { ctx, id, 0, 0 };
@@ -413,8 +425,9 @@ static u32 worker(void *arg)
     u32 t0 = CE0(GetTickCount);
     g_tab = find_table();
     n = scpy(b, "table phys="); n += whex(b + n, g_tab, 8); n += scpy(b + n, " scan_ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
-    { u32 p[2] = { 0x086a, 0x01cd81e4 }; self_params(g_hinst, p, 2); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; }
+    { u32 p[4] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067 }; self_params(g_hinst, p, 4); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3]; }
     n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
+    n = scpy(b, "camera events 0x"); n += whex(b + n, EV_CAMON, 3); n += scpy(b + n, " 0x"); n += whex(b + n, EV_CAMOFF, 3); line(b, n);
     install_hook();
     int duok = PL(1, 0x10) == W && PL(1, 0x14) == H && !(PL(MYPL, 0x00) & 0x3);   /* P5 ustawiona przez nawigację, ale wyłączona */
     if (duok) {
@@ -438,7 +451,7 @@ static u32 worker(void *arg)
         n = scpy(b, "render_ms="); n += wdec(b + n, CE0(GetTickCount) - tr); line(b, n);
         g_ready = 1; g_want = 1;
     }
-    u32 tdata = 0, tflush = 0, it = 0, keyr = 0, nshow = 0, nhide = 0, wasvis = 0;
+    u32 tdata = 0, tflush = 0, it = 0, keyr = 0, nshow = 0, nhide = 0, wasvis = 0, ncam = 0;
     for (;;) {
         u32 now = CE0(GetTickCount);
         int redraw = 0;
@@ -456,6 +469,7 @@ static u32 worker(void *arg)
         }
         if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); tdata = now; redraw = 1; }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }
+        if (g_ncam != ncam) { ncam = g_ncam; n = scpy(b, g_cam ? "camera on" : "camera off"); n += scpy(b + n, g_camhid ? " (ekran ukryty)" : ""); line(b, n); }
         if (g_nhide != nhide) { nhide = g_nhide; n = scpy(b, "hide DPPR="); n += whex(b + n, navdppr, 8); line(b, n); }
         if (g_visible && !wasvis) { redraw = 1; tdata = now; }   /* świeże dane zaraz po otwarciu */
         wasvis = g_visible;
