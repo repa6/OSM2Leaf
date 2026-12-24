@@ -47,6 +47,8 @@ def main():
     import gid_voice as G
     tsv = a.tsv or os.path.join(a.osm2leaf, 'skins', 'polish-ui', 'voice-pl.tsv')
     gid = a.gid or os.path.join(a.praca, 'SBE00000.GID')
+    if not a.gid and not os.path.exists(gid) and os.path.exists('/mnt/f/SPEECH/BE/GID/SBE00000.GID'):
+        gid = '/mnt/f/SPEECH/BE/GID/SBE00000.GID'        # karta w czytniku pod F:
     wavs = os.path.join(a.praca, 'wavs')
     if not os.path.exists(gid):
         sys.exit('brak %s - zbuduj raz kartę z polskim lektorem albo podaj --gid' % gid)
