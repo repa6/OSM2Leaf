@@ -38,6 +38,33 @@ WARIANTY = [
 ]
 
 
+JAKOSCI = ['high', 'medium', 'low', 'x_low']
+
+
+def lista_glosow():
+    """Aktualne polskie głosy z huggingface (najlepsza jakość każdego); przy błędzie lista stała."""
+    import json
+    try:
+        def tree(p):
+            with urllib.request.urlopen('https://huggingface.co/api/models/rhasspy/piper-voices/tree/main/' + p,
+                                        timeout=20) as r:
+                return json.load(r)
+        out = []
+        for d in tree('pl/pl_PL'):
+            if d.get('type') != 'directory':
+                continue
+            glos = d['path'].rsplit('/', 1)[1]
+            jak = [x['path'].rsplit('/', 1)[1] for x in tree(d['path']) if x.get('type') == 'directory']
+            jak = sorted((j for j in jak if j in JAKOSCI), key=JAKOSCI.index)
+            if jak:
+                out.append((glos, jak[0]))
+        if out:
+            return out
+    except Exception as e:   # noqa: BLE001
+        print('  lista głosów z huggingface niedostępna (%s) - lista stała' % e)
+    return GLOSY
+
+
 def pobierz(glos, jakosc, katalog):
     nazwa = 'pl_PL-%s-%s.onnx' % (glos, jakosc)
     os.makedirs(katalog, exist_ok=True)
@@ -143,10 +170,16 @@ def main():
         wiersze.append(('obecny klip z kreatora (gosia, 0.95)', pl_txt, zapisz('obecny-surowy.wav', pcm, sr),
                         zapisz('obecny-radio.wav', jak_radio(pcm, sr), G.RATE), ''))
 
-    wybrane = [x for x in GLOSY if not a.glosy or x[0] in a.glosy.split(',')]
+    wybrane = [x for x in lista_glosow() if not a.glosy or x[0] in a.glosy.split(',')]
+    print('głosy: ' + ', '.join('%s (%s)' % x for x in wybrane))
     for glos, jakosc in wybrane:
         print('%s (%s)' % (glos, jakosc))
-        model = pobierz(glos, jakosc, os.path.join(a.praca, 'glosy'))
+        try:
+            model = pobierz(glos, jakosc, os.path.join(a.praca, 'glosy'))
+        except Exception as e:   # noqa: BLE001
+            print('  pomijam %s: nie da się pobrać (%s)' % (glos, e))
+            wiersze.append(('%s %s' % (glos, jakosc), 'nie udało się pobrać: %s' % e, None, None, ''))
+            continue
         v = PiperVoice.load(model, use_cuda=a.cuda)
         sr = v.config.sample_rate
         for wid, opis, ls, ns, nw in WARIANTY:
@@ -164,7 +197,7 @@ def main():
     t = ''.join('<tr><td>%s</td><td class="o">%s</td><td>%s</td><td>%s</td><td class="o">%s</td></tr>' % (
         html.escape(n), html.escape(o),
         '<audio controls preload="none" src="%s"></audio>' % s if s else '',
-        '<audio controls preload="none" src="%s"></audio>' % r, html.escape(i)) for n, o, s, r, i in wiersze)
+        '<audio controls preload="none" src="%s"></audio>' % r if r else '', html.escape(i)) for n, o, s, r, i in wiersze)
     open(os.path.join(a.wynik, 'index.html'), 'w', encoding='utf-8').write(STRONA % (
         a.klip, html.escape(tekst), html.escape(en_txt), t))
     print('%d wersji -> %s' % (len(wiersze), os.path.join(a.wynik, 'index.html')))
