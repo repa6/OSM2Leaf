@@ -181,7 +181,7 @@ def main():
     ap.add_argument('--gid')
     ap.add_argument('--ha-storage', default='/mnt/z/.storage/core.config_entries')
     ap.add_argument('--api', choices=('gemini', 'cloud'), default='gemini')
-    ap.add_argument('--model', default='gemini-3.8-flash-tts')
+    ap.add_argument('--model', help='domyślnie gemini-3.8-flash-tts (gemini) albo gemini-3.1-flash-tts-preview (cloud)')
     ap.add_argument('--styl', action='append', help='tylko te style: ' + ', '.join(x for x, _ in STYLE))
     ap.add_argument('--nadpisz', action='store_true', help='zrób od nowa także nagrania, które już są')
     ap.add_argument('--glos', action='append', help='głos Gemini (domyślnie Callirrhoe i Sulafat)')
@@ -193,6 +193,7 @@ def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gid_voice as G
     import glos_porownanie as GP
+    a.model = a.model or ('gemini-3.1-flash-tts-preview' if a.api == 'cloud' else 'gemini-3.8-flash-tts')
     if a.api == 'cloud':
         auth = klucz_cloud(a)
         synteza = lambda g_, s_, t_: mow_cloud(auth, a.model, g_, s_, t_)   # noqa: E731
