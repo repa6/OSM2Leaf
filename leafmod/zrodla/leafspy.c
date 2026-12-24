@@ -80,6 +80,10 @@ static int trip_gid0 = -1, trip_odo0 = -1;
 #define P_ZERO 400
 #define P_MW_PER_UNIT 162                /* W na jednostkę (0,162 kW) */
 static u32 e_pos_ws, e_neg_ws;          /* energia w W*s (32 bity: bez 64-bitowego dzielenia z libgcc) */
+static u32 e_kli_ws; static int e_kli_rem;   /* klimatyzacja/ogrzewanie z 0x510 (moc chwilowa, 0,25 kW) */
+static int g_pkw10;                      /* moc napędu teraz, 0,1 kW (ze skali P_MW_PER_UNIT) */
+/* szybki log do kalibracji: co 100 ms 0x260 i 0x510 (bajty 0-3), \SystemSD\WBFAST.TXT, do 20 MB */
+static char fb_l[4096]; static int fb_n; static u32 fb_tot;
 static int e_pos_rem, e_neg_rem;         /* reszta w W*ms */
 static u32 p_last_t;
 
@@ -279,33 +283,54 @@ static void render(void)
         text(&f26m, x, y - 4, c, C_WHITE, C_BLACK);
     }
 
-    /* od startu */
-    fill(30, 366, 476, 2, C_LINE);
-    text(&f13, 30, 374, "OD STARTU AUTA", C_GREY, C_BLACK);
-    int pos_wh10 = (int)(e_pos_ws / 36000), neg_wh10 = (int)(e_neg_ws / 36000);   /* W*s -> 0,01 kWh */
-    n = wfix(b, pos_wh10, 2); b[n] = 0; text(&f20m, 30, 394, b, C_TEXT, C_BLACK); text(&f13, 30, 420, "kWh napęd", C_GREY, C_BLACK);
-    n = wfix(b, neg_wh10, 2); b[n] = 0; text(&f20m, 160, 394, b, C_GREEN, C_BLACK); text(&f13, 160, 420, "kWh odzysk", C_GREY, C_BLACK);
-    n = wdec(b, km); b[n] = 0; text(&f20m, 260, 394, b, C_TEXT, C_BLACK); text(&f13, 260, 420, "km", C_GREY, C_BLACK);
-    n = wfix(b, eff100 / 10, 1); b[n] = 0; text(&f20m, 360, 394, b, (km >= 2 && used_wh > 0) ? C_TEXT : C_DIM, C_BLACK); text(&f13, 360, 420, "km/kWh", C_GREY, C_BLACK);
+    /* od startu auta (prawa kolumna) */
+    {
+        int tx = 520, y = 66;
+        text(&f13, tx, y, "OD STARTU AUTA", C_GREY, C_BLACK); y += 20;
+        int pos_wh10 = (int)(e_pos_ws / 36000), neg_wh10 = (int)(e_neg_ws / 36000), kli_wh10 = (int)(e_kli_ws / 36000);
+        static const char *ET[3] = { "napęd", "odzysk", "inne niż jazda" };
+        const int EV[3] = { pos_wh10, neg_wh10, kli_wh10 };
+        for (int i = 0; i < 3; i++) {
+            n = wfix(b, EV[i], 2); n += scpy(b + n, " kWh"); b[n] = 0;
+            text(&f20m, tx, y, b, i == 1 ? C_GREEN : C_TEXT, C_BLACK);
+            text(&f13, tx + 150, y + 6, ET[i], C_GREY, C_BLACK);
+            y += 28;
+        }
+        text(&f13, tx, y, "inne = klima/ogrzewanie, bez 12 V", C_DIM, C_BLACK); y += 26;
+        n = wdec(b, km); n += scpy(b + n, " km"); b[n] = 0; x = text(&f20m, tx, y, b, C_TEXT, C_BLACK);
+        n = wfix(c, eff100 / 10, 1); n += scpy(c + n, " km/kWh"); c[n] = 0;
+        text(&f20m, x + 24, y, c, (km >= 2 && used_wh > 0) ? C_TEXT : C_DIM, C_BLACK); y += 34;
+        n = scpy(b, "pakiet "); n += wfix(b + n, V.temp10, 1); n += scpy(b + n, "°C"); b[n] = 0;
+        text(&f20m, tx, y, V.ok5b3 ? b : "pakiet —", C_TEXT, C_BLACK);
+    }
 
-    /* kafelki z prawej */
-    int tx = 512, tw = 270;
-    frame(tx, 66, tw, 74, 2, C_LINE);
-    text(&f13, tx + 10, 74, "OGRZEWANIE / KLIMA", C_GREY, C_BLACK);
-    n = wfix(b, V.klima100, 2); b[n] = 0; x = text(&f30m, tx + 10, 94, V.ok510 ? b : "—", C_TEXT, C_BLACK);
-    x = text(&f15, x + 6, 106, "kW", C_GREY, C_BLACK);
-    if (V.klima_on) text(&f15, x + 10, 106, "WŁ.", C_AMBER, C_BLACK);
-    n = wfix(b, V.temp10, 1); n += scpy(b + n, "°"); b[n] = 0;
-    tile(tx, 150, 130, 70, "PAKIET", V.ok5b3 ? b : "—", 0, C_TEXT);
-    tile(tx + 140, 150, 130, 70, "AUX", "—", 0, C_DIM);
-    n = wdec(b, V.avail); b[n] = 0; tile(tx, 230, 130, 70, "MOC DOST.", V.ok260 ? b : "—", "kW", C_TEXT);
-    n = wdec(c, V.regen); c[n] = 0; tile(tx + 140, 230, 130, 70, "REKUP.", V.ok260 ? c : "—", "kW", C_TEXT);
-    /* surowa moc (do kalibracji) */
-    n = scpy(b, "0x260 "); n += whex(b + n, V.motor_raw, 4); b[n] = 0; text(&f13, tx + 10, 312, b, C_DIM, C_BLACK);
+    /* trzy paski: napęd / dostępna moc, odzysk / dostępny odzysk, klima / 7 kW */
+    {
+        int pk = g_pkw10 > 0 ? g_pkw10 : 0, rk = g_pkw10 < 0 ? -g_pkw10 : 0;      /* 0,1 kW */
+        const char *LB[3] = { "NAPĘD", "ODZYSK", "KLIMA / OGRZEW." };
+        int val[3] = { pk, rk, V.klima100 / 10 };                                 /* 0,1 kW */
+        int max[3] = { V.avail * 10, V.regen * 10, 70 };
+        for (int i = 0; i < 3; i++) {
+            int bx = 18 + i * 260, bw = 244, by = 432, bh = 24;
+            int pr = max[i] > 0 ? val[i] * 100 / max[i] : 0; if (pr > 100) pr = 100;
+            text(&f13, bx, 374, LB[i], C_GREY, C_BLACK);
+            n = wfix(b, val[i], 1); n += scpy(b + n, " kW"); b[n] = 0;
+            int okv = i == 2 ? V.ok510 : V.ok260;
+            x = text(&f22b, bx, 392, okv ? b : "—", C_TEXT, C_BLACK);
+            n = wdec(c, pr); c[n++] = '%'; c[n] = 0;
+            if (okv) text(&f20m, bx + bw - twidth(&f20m, c), 394, c, C_TEXT, C_BLACK);
+            u16 kol = 0xbdf7;                                                     /* neutralny */
+            if (i == 0 && pr >= 90) kol = C_AMBER;
+            if (i == 1 && val[1] > 0) kol = C_GREEN;
+            if (i == 2 && pr >= 70) kol = C_AMBER;
+            fill(bx, by, bw, bh, C_BOX); frame(bx, by, bw, bh, 1, C_BORD);
+            if (okv) fill(bx + 1, by + 1, (bw - 2) * pr / 100, bh - 2, kol);
+            n = scpy(c, "z "); n += wfix(c + n, max[i], 1); n += scpy(c + n, " kW"); c[n] = 0;
+            text(&f13, bx + bw - twidth(&f13, c), 374, c, C_DIM, C_BLACK);
+        }
+    }
 
-    text(&f13, 18, 452, "CAR-CAN przez nawigację · odśw. 1 s", C_DIM, C_BLACK);
-    const char *ft = g_tab ? "niebieski przycisk: zamknij" : "BRAK TABELI CAN";
-    text(&f13, W - 18 - twidth(&f13, ft), 452, ft, g_tab ? C_DIM : C_RED2, C_BLACK);
+    if (!g_tab) text(&f13, 18, 462, "BRAK TABELI CAN", C_RED2, C_BLACK);
 }
 
 /* ---------------- płaszczyzna ---------------- */
@@ -465,12 +490,31 @@ static u32 worker(void *arg)
             if (rd32(a) == 0x260 && rd32(a + 4)) {
                 const unsigned char *d = (const unsigned char *)(0xa0000000u | (a + 8));
                 int u = (((d[2] << 8) | d[3]) >> 4) - P_ZERO;
+                g_pkw10 = u * P_MW_PER_UNIT / 100;
                 u32 dt = p_last_t ? now - p_last_t : 0; if (dt > 500) dt = 0;
                 int e = u * P_MW_PER_UNIT * (int)dt;           /* W*ms, |e| < 50 mln */
                 if (e > 0) { e_pos_rem += e; e_pos_ws += e_pos_rem / 1000; e_pos_rem %= 1000; }
                 else if (e < 0) { e_neg_rem -= e; e_neg_ws += e_neg_rem / 1000; e_neg_rem %= 1000; }
             }
+            u32 dk = p_last_t ? now - p_last_t : 0; if (dk > 500) dk = 0;
             p_last_t = now;
+            if (V.ok510 && dk) { e_kli_rem += V.klima100 * 10 * (int)dk; e_kli_ws += e_kli_rem / 1000; e_kli_rem %= 1000; }
+            static u32 tfast;
+            if (now - tfast >= 100 && fb_tot < 20u * 1024 * 1024) {
+                tfast = now;
+                u32 a260 = 0, a510 = 0;
+                for (int r = 0; r < NREC; r++) { u32 aa = g_tab + r * STRIDE, id = rd32(aa); if (id == 0x260) a260 = aa; else if (id == 0x510) a510 = aa; }
+                char *q = fb_l + fb_n; int k = wdec(q, now - t0); q[k++] = ' ';
+                k += whex(q + k, a260 ? rd32(a260 + 8) : 0, 8); q[k++] = ' ';
+                k += whex(q + k, a510 ? rd32(a510 + 8) : 0, 8); q[k++] = ' ';
+                k += wdec(q + k, V.gids); q[k++] = '\r'; q[k++] = '\n';
+                fb_n += k;
+                if (fb_n > (int)sizeof(fb_l) - 64) {
+                    u32 f = CE(CreateFileW, U(L"\\SystemSD\\WBFAST.TXT"), 0x40000000, 1, 0, 4, 0x80, 0);
+                    if (f != 0xFFFFFFFF) { u32 wr; CE(SetFilePointer, f, 0, 0, 2); CE(WriteFile, f, U(fb_l), fb_n, U(&wr), 0); CE(CloseHandle, f); }
+                    fb_tot += fb_n; fb_n = 0;
+                }
+            }
         }
         if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); tdata = now; redraw = 1; }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }

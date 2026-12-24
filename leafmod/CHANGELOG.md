@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.7 (2026-12-24)
+
+**PL**
+- Ekran baterii: nowy dół z trzema paskami (napęd / dostępna moc, odzysk / dostępny odzysk, klimatyzacja / 7 kW) i energia od startu z pozycją „inne niż jazda”. Dostępna moc i dostępny odzysk to bajty 0 i 1 ramki `0x260` w kW wprost (tak jak dla zegarów); moc napędu z bajtów 2–3 tak samo jak w fabrycznym `Vehicle.exe` (`(b2<<4)|(b3>>4)`, zero przy 400), skala nadal z jednej jazdy. Szybki log `WBFAST.TXT` do kalibracji.
+
+**EN**
+- Battery screen: new bottom part with three bars (drive / available power, regeneration / available regeneration, climate / 7 kW) and energy since start with “other than driving”. Available power and available regeneration are bytes 0 and 1 of frame `0x260`, in kW directly (as for the cluster); drive power from bytes 2–3 as in the factory `Vehicle.exe` (`(b2<<4)|(b3>>4)`, zero at 400), the scale still from one drive. Fast log `WBFAST.TXT` for calibration.
+
 ## 0.6.6 (2026-12-24)
 
 **PL**
