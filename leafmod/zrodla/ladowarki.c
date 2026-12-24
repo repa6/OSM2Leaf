@@ -4,6 +4,10 @@
  * Pozycja: OBJ_GpsInfo_read z OBJDLL.dll (proces Navi.exe), szer./dł. w 1/512 sekundy kątowej
  * (sprawdzone w emulatorze: 50.0617° -> 92273725). Bez fixu GPS: ostatnia dobra pozycja z \SystemSD\WBLAD.POS.
  *
+ * Dotyk (gdy ekran jest otwarty): przełączniki złączy na dole (zapamiętane w \SystemSD\WBLAD.CFG),
+ * dotknięcie stacji otwiera jej szczegóły (złącza, ceny z katalogu), "Zamknij" chowa ekran. Dotyk idzie
+ * z kepdrv do okna AUIAPP (Navi.exe); podmieniona procedura okna zatrzymuje go tylko przy otwartym ekranie.
+ *
  * Przycisk jak w ekranie baterii: pierwsze naciśnięcie ładuje DLL i pokazuje ekran, kolejne przełączają
  * (podsłuch StateContext::EventHandler w ScreenStateCC). Zdarzenie przycisku innego ekranu na płaszczyźnie
  * P5 (np. baterii) chowa ten ekran, żeby dwa programy nie walczyły o tę samą płaszczyznę.
@@ -19,7 +23,7 @@ IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(OutputDebugStri
 IMPORT(GetTickCount); IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(SetFilePointer); IMPORT(GetLocalTime);
 IMPORT(AllocPhysMem); IMPORT(VirtualProtect); IMPORT(VirtualAlloc); IMPORT(LoadLibraryW); IMPORT(GetProcAddressW);
 IMPORT(ReadFile); IMPORT(GetFileSize); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingleObject);
-IMPORT(CeSetThreadPriority);
+IMPORT(CeSetThreadPriority); IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(CallWindowProcW);
 
 #include "selfcfg.h"
 
@@ -53,8 +57,9 @@ static u32 EV_TOGGLE = 0x0871, EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3]
 #define K_AC_GN 4
 #define K_AC_T2 8
 #define K_AC_T1 16
-typedef struct { s32 lat, lon; u32 str; u16 kw_ccs; u8 kw_cha, kw_ac, mask, npts, src, flags; } rec_t;   /* 20 B */
-static const u8 *g_kat; static u32 g_n, g_strlen, g_filtr; static const rec_t *g_rec; static const char *g_str;
+typedef struct { s32 lat, lon; u32 str; u16 kw_ccs; u8 kw_cha, kw_ac, mask, npts, src, flags; u16 c_ac, c_dc; } rec_t;   /* 24 B */
+#define BRAK_CENY 0xffff
+static const u8 *g_kat; static u32 g_n, g_strlen, g_filtr, g_filtr0; static const rec_t *g_rec; static const char *g_str;
 static char g_data[17];
 
 /* ---------------- stan ---------------- */
@@ -66,6 +71,17 @@ static u32 fn_gid, fn_gread;
 static s32 g_lat, g_lon; static u32 g_fix, g_fixt, g_poszrodlo;   /* 0 brak, 1 GPS, 2 zapamiętana */
 #define NBL 7
 static int g_bl[NBL], g_bd[NBL], g_bk[NBL], g_nb;   /* indeks rekordu, odległość w 10 m, kierunek 0..7 */
+static int g_widok, g_sel = -1;                       /* 0 lista, 1 szczegóły stacji g_sel */
+static volatile u32 g_tap, g_tapx, g_tapy;
+static u32 g_aui, g_auiold;
+typedef struct { short x, y, w, h; u32 co; } strefa_t;   /* strefy dotyku z ostatniego rysowania */
+#define NSTR 24
+static strefa_t g_stref[NSTR]; static int g_nstr;
+#define S_ZAMKNIJ 0x100
+#define S_WROC 0x101
+#define S_FILTR 0x200                                  /* + bit złącza */
+#define S_STACJA 0x300                                 /* + wiersz */
+static void strefa(int x, int y, int w, int h, u32 co) { if (g_nstr < NSTR) { strefa_t *z = &g_stref[g_nstr++]; z->x = x; z->y = y; z->w = w; z->h = h; z->co = co; } }
 
 /* ---------------- drobne ---------------- */
 static int whex(char *d, u32 v, int n) { const char *h = "0123456789abcdef"; for (int i = 0; i < n; i++) d[i] = h[(v >> (4 * (n - 1 - i))) & 15]; return n; }
@@ -102,7 +118,7 @@ static int wczytaj_katalog(void)
     CE(CloseHandle, f);
     if (tot != sz || b[0] != 'W' || b[1] != 'B' || b[2] != 'L' || b[3] != 'D') return -4;
     const u32 *h = (const u32 *)b;
-    if ((h[1] & 0xffff) != 1 || (h[1] >> 16) != sizeof(rec_t)) return -5;
+    if ((h[1] & 0xffff) != 2 || (h[1] >> 16) != sizeof(rec_t)) return -5;
     g_n = h[2]; u32 roff = h[3], soff = h[4]; g_strlen = h[5]; g_filtr = h[6];
     if (roff + g_n * sizeof(rec_t) > sz || soff + g_strlen > sz) return -6;
     for (int i = 0; i < 16; i++) g_data[i] = b[28 + i];
@@ -148,30 +164,35 @@ static const u16 COS[91] = {
 static u32 isqrt(u32 v) { u32 r = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
 
 /* 1/512" szerokości = 30.87 m / 512 = 0.06030 m; jednostki 10 m: *603/100000 */
+/* odległość (10 m) i kierunek 0..7 do rekordu; -1 gdy dalej niż ~150 km */
+static int odleglosc(const rec_t *r, int *kier)
+{
+    int st = g_lat / 1843200; if (st < 0) st = -st; if (st > 90) st = 90;
+    s32 dy = r->lat - g_lat, dx = r->lon - g_lon;
+    if (dy > 2500000 || dy < -2500000 || dx > 4000000 || dx < -4000000) return -1;
+    s32 y = dy * 603 / 100000, x = (s32)((dx / 16) * (s32)COS[st] / 256) * 603 / 100000;
+    int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, o;
+    if (ax * 128 < ay * 53) o = y >= 0 ? 0 : 4;
+    else if (ay * 128 < ax * 53) o = x >= 0 ? 2 : 6;
+    else o = y >= 0 ? (x >= 0 ? 1 : 7) : (x >= 0 ? 3 : 5);
+    if (kier) *kier = o;
+    return (int)isqrt((u32)(x * x + y * y));
+}
 static void szukaj(void)
 {
     g_nb = 0;
     if (!g_rec || !g_poszrodlo) return;
-    int st = g_lat / 1843200; if (st < 0) st = -st; if (st > 90) st = 90;
-    u32 c = COS[st];
     for (u32 i = 0; i < g_n; i++) {
         const rec_t *r = &g_rec[i];
         if (g_filtr && !(r->mask & g_filtr)) continue;
-        s32 dy = r->lat - g_lat, dx = r->lon - g_lon;
-        if (dy > 2500000 || dy < -2500000 || dx > 4000000 || dx < -4000000) continue;   /* ~150 km */
-        s32 y = dy * 603 / 100000, x = (s32)((dx / 16) * (s32)c / 256) * 603 / 100000;   /* jednostki 10 m */
-        u32 d = isqrt((u32)(x * x + y * y));
+        int o, di = odleglosc(r, &o);
+        if (di < 0) continue;
+        u32 d = di;
         int k = g_nb < NBL ? g_nb : NBL;
         if (k == NBL && d >= (u32)g_bd[NBL - 1]) continue;
         int j = k; if (j == NBL) j = NBL - 1;
         while (j > 0 && (u32)g_bd[j - 1] > d) { g_bd[j] = g_bd[j - 1]; g_bl[j] = g_bl[j - 1]; g_bk[j] = g_bk[j - 1]; j--; }
-        g_bd[j] = d; g_bl[j] = i;
-        /* kierunek: 0 = N, 1 = NE ... (tan 22.5° ~ 0.414 ~ 53/128) */
-        int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, o;
-        if (ax * 128 < ay * 53) o = y >= 0 ? 0 : 4;
-        else if (ay * 128 < ax * 53) o = x >= 0 ? 2 : 6;
-        else o = y >= 0 ? (x >= 0 ? 1 : 7) : (x >= 0 ? 3 : 5);
-        g_bk[j] = o;
+        g_bd[j] = d; g_bl[j] = i; g_bk[j] = o;
         if (g_nb < NBL) g_nb++;
     }
 }
@@ -243,6 +264,8 @@ static int text(const font_t *f, int x, int y, const char *s, u16 fg) { return t
 static int twidth(const font_t *f, const char *s) { int w = 0; while (*s) w += gadv(f, utf8(&s)); return w; }
 
 static const char *KIER[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+static const char *NZ[5] = { "CHAdeMO", "CCS", "AC", "kabel T1", "kabel T2" };
+static const u32 NZBIT[5] = { K_CHADEMO, K_CCS, K_AC_GN, K_AC_T1, K_AC_T2 };
 
 static int zlacze(int x, int y, const char *nazwa, int kw, u16 c)
 {
@@ -254,68 +277,198 @@ static int zlacze(int x, int y, const char *nazwa, int kw, u16 c)
     text(&f15, x - w + 7, y + 3, b, c);
     return x - w - 6;
 }
-
-static void render(void)
+static int przycisk(int x, int y, int w, int h, const char *t, u16 c, u32 co)
 {
-    char b[96]; int n;
-    fill(0, 0, W, H, C_BLACK);
-    text(&f22b, 18, 14, "ŁADOWARKI W POBLIŻU", C_CYAN);
-    {
-        const char *p = g_poszrodlo == 1 ? "GPS" : g_poszrodlo == 2 ? "ostatnia pozycja" : "brak pozycji";
-        n = 0;
-        if (!g_filtr) n = scpy(b, "wszystkie złącza");
-        else {
-            static const char *NZ[5] = { "CHAdeMO", "CCS", "AC", "kabel T2", "kabel T1" };
-            for (int i = 0; i < 5; i++) if (g_filtr & (1 << i)) { if (n) n += scpy(b + n, ", "); n += scpy(b + n, NZ[i]); }
-        }
-        n += scpy(b + n, " · "); n += scpy(b + n, p); b[n] = 0;
-        text(&f15, W - 18 - twidth(&f15, b), 20, b, g_poszrodlo == 1 ? C_GREY : C_AMBER);
-    }
+    if (!w) w = twidth(&f20m, t) + 28;
+    frame(x, y, w, h, 2, c);
+    text(&f20m, x + (w - twidth(&f20m, t)) / 2, y + (h - 25) / 2, t, c);
+    strefa(x - 4, y - 4, w + 8, h + 8, co);
+    return x + w;
+}
+static int odl_txt(char *b, int d10)
+{
+    int n;
+    if (d10 < 100) { n = wdec(b, d10 * 10); n += scpy(b + n, " m"); }
+    else if (d10 < 1000) { n = wdec(b, d10 / 100); b[n++] = ','; n += wdec(b + n, (d10 % 100) / 10); n += scpy(b + n, " km"); }
+    else { n = wdec(b, (d10 + 50) / 100); n += scpy(b + n, " km"); }
+    b[n] = 0; return n;
+}
+static int cena_txt(char *b, u32 gr)          /* 197 -> "1,97" */
+{
+    int n = wdec(b, gr / 100); b[n++] = ','; b[n++] = '0' + (gr % 100) / 10; b[n++] = '0' + gr % 10; b[n] = 0; return n;
+}
+static int ceny_txt(char *b, const rec_t *r)  /* "AC 1,97 · DC 2,40 zł" albo "" */
+{
+    int n = 0;
+    if (r->c_ac != BRAK_CENY) { n += scpy(b + n, "AC "); n += cena_txt(b + n, r->c_ac); }
+    if (r->c_dc != BRAK_CENY) { if (n) n += scpy(b + n, " · "); n += scpy(b + n, "DC "); n += cena_txt(b + n, r->c_dc); }
+    if (n) n += scpy(b + n, " zł");
+    b[n] = 0; return n;
+}
+static void napisy(const rec_t *r, const char **nazwa, const char **oper, const char **adres)
+{
+    const char *s = (r->str < g_strlen) ? g_str + r->str : "";
+    *nazwa = s; while (*s) s++; s++;
+    *oper = s; while (*s) s++; s++;
+    *adres = s;
+}
+static const char *ac_nazwa(u32 m)
+{
+    return (m & K_AC_GN) ? "AC" : (m & K_AC_T1) ? "AC kabel T1" : (m & K_AC_T2) ? "AC kabel T2" : 0;
+}
+
+static void naglowek(const char *tytul, u16 kolor)
+{
+    char b[64]; int n;
+    int xz = W - 18 - 128;
+    przycisk(xz, 8, 128, 38, "Zamknij", C_GREY, S_ZAMKNIJ);
+    const char *p = g_poszrodlo == 1 ? "GPS" : g_poszrodlo == 2 ? "ostatnia pozycja" : "brak pozycji";
+    n = scpy(b, p); b[n] = 0;
+    int wp = twidth(&f15, b);
+    text(&f15, xz - 14 - wp, 18, b, g_poszrodlo == 1 ? C_GREY : C_AMBER);
+    textw(&f22b, 18, 14, tytul, xz - 14 - wp - 30, kolor);
     fill(18, 52, W - 36, 1, C_LINE);
+}
+
+static void render_lista(void)
+{
+    char b[96], c[40]; int n;
+    naglowek("ŁADOWARKI W POBLIŻU", C_CYAN);
     if (!g_rec) {
         text(&f20m, 18, 90, "Brak katalogu stacji na karcie (WBLAD.BIN).", C_RED2);
-        text(&f15, 18, 124, "Zbuduj kartę kreatorem leafmod z włączonym katalogiem ładowarek.", C_GREY);
+        text(&f15, 18, 124, "Zbuduj kartę kreatorem leafmod z funkcją \"Ładowarki w pobliżu\".", C_GREY);
     } else if (!g_poszrodlo) {
         text(&f20m, 18, 90, "Czekam na pozycję z GPS...", C_AMBER);
     } else if (!g_nb) {
-        text(&f20m, 18, 90, "Brak stacji w promieniu ok. 150 km.", C_AMBER);
+        text(&f20m, 18, 90, g_filtr ? "Brak stacji z wybranymi złączami w promieniu ok. 150 km." : "Brak stacji w promieniu ok. 150 km.", C_AMBER);
     }
     for (int i = 0; i < g_nb; i++) {
         const rec_t *r = &g_rec[g_bl[i]];
-        int y = 62 + i * 54;
-        /* odległość */
-        int d10 = g_bd[i];
-        if (d10 < 100) { n = wdec(b, d10 * 10); n += scpy(b + n, " m"); }
-        else if (d10 < 1000) { n = wdec(b, d10 / 100); b[n++] = ','; n += wdec(b + n, (d10 % 100) / 10); n += scpy(b + n, " km"); }
-        else { n = wdec(b, (d10 + 50) / 100); n += scpy(b + n, " km"); }
-        b[n] = 0;
-        text(&f20m, 18, y + 4, b, C_TEXT);
-        text(&f15, 18, y + 31, KIER[g_bk[i]], C_GREY);
-        /* nazwa, operator, adres */
-        const char *s = (r->str < g_strlen) ? g_str + r->str : "";
-        const char *nazwa = s; while (*s) s++; s++;
-        const char *oper = s; while (*s) s++; s++;
-        const char *adres = s;
-        /* złącza od prawej */
+        int y = 56 + i * 52;
+        odl_txt(b, g_bd[i]);
+        text(&f20m, 18, y + 3, b, C_TEXT);
+        text(&f15, 18, y + 29, KIER[g_bk[i]], C_GREY);
+        const char *nazwa, *oper, *adres; napisy(r, &nazwa, &oper, &adres);
         int xr = W - 18;
-        {   /* AC: gniazdo Type 2 (własny kabel) ma pierwszeństwo, potem kabel Type 1, na końcu kabel Type 2 */
-            u32 m = r->mask & (g_filtr ? g_filtr : 0xff);
-            const char *ac = (m & K_AC_GN) ? "AC" : (m & K_AC_T1) ? "AC kabel T1" : (m & K_AC_T2) ? "AC kabel T2" : 0;
-            if (ac) xr = zlacze(xr, y + 6, ac, r->kw_ac, C_GREY);
-        }
-        if (r->mask & K_CCS) xr = zlacze(xr, y + 6, "CCS", r->kw_ccs, C_GREY);
-        if (r->mask & K_CHADEMO) xr = zlacze(xr, y + 6, "CHAdeMO", r->kw_cha, C_GREEN);
-        int xl = 130, mw = xr - xl - 8;
-        textw(&f20m, xl, y + 2, *nazwa ? nazwa : oper, mw, C_TEXT);
+        u32 m = r->mask & (g_filtr ? g_filtr : 0xff);
+        const char *ac = ac_nazwa(m);
+        if (ac) xr = zlacze(xr, y + 4, ac, r->kw_ac, C_GREY);
+        if (m & K_CCS) xr = zlacze(xr, y + 4, "CCS", r->kw_ccs, C_GREY);
+        if (m & K_CHADEMO) xr = zlacze(xr, y + 4, "CHAdeMO", r->kw_cha, C_GREEN);
+        int xl = 130;
+        textw(&f20m, xl, y + 1, *nazwa ? nazwa : oper, xr - xl - 8, C_TEXT);
+        int wc = ceny_txt(c, r) ? twidth(&f15, c) : 0;
+        if (wc) text(&f15, W - 18 - wc, y + 29, c, C_TEXT);
         n = 0;
         if (*nazwa && *oper) { n = scpy(b, oper); n += scpy(b + n, " · "); }
         for (int k = 0; adres[k] && n < 90; k++) b[n++] = adres[k];
         b[n] = 0;
-        textw(&f15, xl, y + 31, b, W - 18 - xl, C_GREY);
-        if (i < g_nb - 1) fill(18, y + 52, W - 36, 1, C_LINE);
+        textw(&f15, xl, y + 29, b, W - 18 - xl - (wc ? wc + 16 : 0), C_GREY);
+        strefa(0, y, W, 52, S_STACJA + i);
+        if (i < g_nb - 1) fill(18, y + 51, W - 36, 1, C_LINE);
     }
-    n = scpy(b, "katalog EIPA + Elocity z "); n += scpy(b + n, g_data); n += scpy(b + n, " · bez stanu na żywo · odległość w linii prostej"); b[n] = 0;
-    text(&f13, 18, 452, b, C_DIM);
+    /* przełączniki złączy */
+    int x = 18;
+    for (int i = 0; i < 5; i++) {
+        int on = !g_filtr || (g_filtr & NZBIT[i]);
+        x = przycisk(x, 426, 0, 42, NZ[i], on ? C_CYAN : C_DIM, S_FILTR + NZBIT[i]) + 10;
+    }
+    n = scpy(b, "katalog z "); n += scpy(b + n, g_data); b[n] = 0;
+    text(&f13, W - 18 - twidth(&f13, b), 440, b, C_DIM);
+}
+
+static void render_stacja(void)
+{
+    char b[96], c[40]; int n;
+    const rec_t *r = &g_rec[g_sel];
+    const char *nazwa, *oper, *adres; napisy(r, &nazwa, &oper, &adres);
+    naglowek(*nazwa ? nazwa : (*oper ? oper : "Stacja"), C_CYAN);
+    int k = 0, d = g_poszrodlo ? odleglosc(r, &k) : -1;
+    int y = 66;
+    if (d >= 0) {
+        n = odl_txt(b, d); n += scpy(b + n, "  "); n += scpy(b + n, KIER[k]); n += scpy(b + n, "  (w linii prostej)"); b[n] = 0;
+        text(&f26m, 18, y, b, C_TEXT); y += 44;
+    }
+    if (*oper) { textw(&f20m, 18, y, oper, W - 36, C_TEXT); y += 30; }
+    textw(&f20m, 18, y, adres, W - 36, C_GREY); y += 42;
+    text(&f15, 18, y, "ZŁĄCZA", C_GREY); y += 24;
+    if (r->mask & K_CHADEMO) { n = scpy(b, "CHAdeMO"); if (r->kw_cha) { n += scpy(b + n, "  "); n += wdec(b + n, r->kw_cha); n += scpy(b + n, " kW"); } b[n] = 0; text(&f20m, 18, y, b, C_GREEN); y += 28; }
+    if (r->mask & K_CCS) { n = scpy(b, "CCS"); if (r->kw_ccs) { n += scpy(b + n, "  "); n += wdec(b + n, r->kw_ccs); n += scpy(b + n, " kW"); } b[n] = 0; text(&f20m, 18, y, b, C_TEXT); y += 28; }
+    if (r->mask & (K_AC_GN | K_AC_T1 | K_AC_T2)) {
+        n = scpy(b, "AC");
+        if (r->kw_ac) { n += scpy(b + n, "  "); n += wdec(b + n, r->kw_ac); n += scpy(b + n, " kW"); }
+        n += scpy(b + n, "  (");
+        int p = 0;
+        if (r->mask & K_AC_GN) { n += scpy(b + n, "gniazdo Type 2"); p = 1; }
+        if (r->mask & K_AC_T1) { if (p) n += scpy(b + n, ", "); n += scpy(b + n, "kabel Type 1"); p = 1; }
+        if (r->mask & K_AC_T2) { if (p) n += scpy(b + n, ", "); n += scpy(b + n, "kabel Type 2"); }
+        b[n++] = ')'; b[n] = 0;
+        text(&f20m, 18, y, b, C_TEXT); y += 28;
+    }
+    if (r->npts) { n = scpy(b, "punktów ładowania: "); n += wdec(b + n, r->npts); if (r->flags & 1) n += scpy(b + n, " · terminal płatniczy"); b[n] = 0; text(&f15, 18, y + 2, b, C_GREY); y += 26; }
+    else if (r->flags & 1) { text(&f15, 18, y + 2, "terminal płatniczy", C_GREY); y += 26; }
+    y += 10;
+    text(&f15, 18, y, "CENY", C_GREY); y += 24;
+    if (ceny_txt(c, r)) {
+        n = scpy(b, c); n += scpy(b + n, "/kWh"); b[n] = 0;
+        text(&f20m, 18, y, b, C_TEXT);
+        n = scpy(b, "z katalogu z "); n += scpy(b + n, g_data); b[n] = 0;
+        text(&f15, 18, y + 28, b, C_DIM);
+    } else text(&f20m, 18, y, "operator nie podał cen", C_DIM);
+    przycisk(18, 426, 180, 42, "Wróć", C_CYAN, S_WROC);
+    text(&f13, 220, 440, "stan wolny/zajęty: wymaga internetu przez modem (następna wersja)", C_DIM);
+}
+
+static void render(void)
+{
+    fill(0, 0, W, H, C_BLACK);
+    g_nstr = 0;
+    if (g_widok == 1 && g_sel >= 0 && g_rec) render_stacja(); else { g_widok = 0; render_lista(); }
+}
+
+static void zapisz_filtr(void)
+{
+    u32 f = CE(CreateFileW, U(L"\\SystemSD\\WBLAD.CFG"), 0x40000000, 0, 0, 2, 0x80, 0);
+    if (f == 0xFFFFFFFF) return;
+    u32 v[2] = { 0x464c4257, g_filtr }, wr; CE(WriteFile, f, U(v), 8, U(&wr), 0); CE(CloseHandle, f);
+}
+static void wczytaj_filtr(void)
+{
+    u32 f = CE(CreateFileW, U(L"\\SystemSD\\WBLAD.CFG"), 0x80000000, 1, 0, 3, 0x80, 0);
+    if (f == 0xFFFFFFFF) return;
+    u32 v[2] = { 0 }, rd = 0; CE(ReadFile, f, U(v), 8, U(&rd), 0); CE(CloseHandle, f);
+    if (rd == 8 && v[0] == 0x464c4257) g_filtr = v[1] & 0x1f;
+}
+
+/* dotknięcie (x, y) -> akcja; zwraca 1 gdy trzeba przerysować */
+static int dotyk(int x, int y)
+{
+    for (int i = 0; i < g_nstr; i++) {
+        strefa_t *z = &g_stref[i];
+        if (x < z->x || y < z->y || x >= z->x + z->w || y >= z->y + z->h) continue;
+        u32 co = z->co;
+        if (co == S_ZAMKNIJ) { g_want = 0; g_widok = 0; return 0; }
+        if (co == S_WROC) { g_widok = 0; return 1; }
+        if (co >= S_FILTR && co < S_FILTR + 0x100) {
+            u32 bit = co - S_FILTR;
+            if (!g_filtr) g_filtr = 0x1f;               /* "wszystkie": pierwszy dotyk wyłącza wskazane */
+            g_filtr ^= bit;
+            if (!g_filtr || g_filtr == 0x1f) g_filtr = 0;
+            zapisz_filtr(); szukaj(); return 1;
+        }
+        if (co >= S_STACJA && co < S_STACJA + NBL && (int)(co - S_STACJA) < g_nb) { g_sel = g_bl[co - S_STACJA]; g_widok = 1; return 1; }
+    }
+    return 0;
+}
+
+/* procedura okna AUIAPP (Navi): przy otwartym ekranie dotyk jest nasz */
+static u32 aui_hook(u32 hwnd, u32 msg, u32 wp, u32 lp)
+{
+    if (g_visible && msg >= 0x200 && msg <= 0x202) {
+        if (msg == 0x201) { g_tapx = lp & 0xffff; g_tapy = lp >> 16; g_tap = 1; if (g_ev) CE(EventModify, g_ev, 3); }
+        return 0;
+    }
+    return CE(CallWindowProcW, g_auiold, hwnd, msg, wp, lp);
 }
 
 /* ---------------- płaszczyzna (jak leafspy.c) ---------------- */
@@ -434,6 +587,7 @@ static u32 worker(void *arg)
     }
     u32 t0 = CE0(GetTickCount);
     int k = wczytaj_katalog();
+    g_filtr0 = g_filtr; wczytaj_filtr();
     n = scpy(b, "katalog "); n += wdec(b + n, k); n += scpy(b + n, " stacji="); n += wdec(b + n, g_n);
     n += scpy(b + n, " filtr="); n += wdec(b + n, g_filtr); n += scpy(b + n, " ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
     u32 obj = CE(LoadLibraryW, U(L"OBJDLL.dll"));
@@ -443,6 +597,9 @@ static u32 worker(void *arg)
     else if (wczytaj_poz()) g_poszrodlo = 2;
     n = scpy(b, "pozycja "); n += wdec(b + n, g_poszrodlo); b[n++] = ' '; n += wdec(b + n, g_lat); b[n++] = ' '; n += wdec(b + n, g_lon); line(b, n);
     install_hook();
+    g_aui = CE(FindWindowW, U(L"AUIAPP"), 0);
+    if (g_aui) g_auiold = CE(SetWindowLongW, g_aui, (u32)-4, U(aui_hook));
+    n = scpy(b, g_auiold ? "dotyk ok" : "dotyk NIEDOSTEPNY (brak okna AUIAPP)"); line(b, n);
     int duok = PL(1, 0x10) == W && PL(1, 0x14) == H;
     if (duok) {
         u32 phys = 0;
@@ -464,7 +621,14 @@ static u32 worker(void *arg)
     for (;;) {
         u32 now = CE0(GetTickCount);
         int redraw = 0;
-        if (g_visible && !wasvis) { redraw = 1; tpoz = 0; }
+        if (g_visible && !wasvis) { redraw = 1; tpoz = 0; g_widok = 0; }
+        if (g_tap) {
+            g_tap = 0;
+            int r = dotyk(g_tapx, g_tapy);
+            n = scpy(b, "dotyk "); n += wdec(b + n, g_tapx); b[n++] = ','; n += wdec(b + n, g_tapy);
+            n += scpy(b + n, " widok="); n += wdec(b + n, g_widok); n += scpy(b + n, " filtr="); n += wdec(b + n, g_filtr); line(b, n); lflush();
+            if (r) redraw = 1;
+        }
         wasvis = g_visible;
         if (g_visible && now - tpoz >= 5000) {
             tpoz = now;

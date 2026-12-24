@@ -1,5 +1,15 @@
 # Historia zmian / Changelog
 
+## 0.6.5 (2026-12-24)
+
+**PL**
+- Ekran ładowarek obsługuje dotyk (tylko gdy jest otwarty; okno AUIAPP Navi): przełączniki złączy na dole (CHAdeMO, CCS, AC, kabel T1, kabel T2; zapamiętane w `WBLAD.CFG`), dotknięcie stacji otwiera szczegóły (odległość, operator, adres, złącza z mocą, liczba punktów, terminal, ceny), „Zamknij” i „Wróć”.
+- Ceny AC i DC w katalogu (format `WBLAD.BIN` w wersji 2): z cenników EIPA i Elocity z dnia pobrania; na liście przy stacji, w szczegółach z datą. Szczegóły stacji EIPA pobrane przed 0.6.5 nie mają cen, więc kreator pobierze je raz jeszcze (kilka minut).
+
+**EN**
+- The chargers screen takes touch (only while it is open; Navi's AUIAPP window): connector switches at the bottom (CHAdeMO, CCS, AC, T1 cable, T2 cable; saved in `WBLAD.CFG`), touching a station opens its details (distance, operator, address, connectors with power, number of points, terminal, prices), “Zamknij” (close) and “Wróć” (back).
+- AC and DC prices in the catalogue (`WBLAD.BIN` format version 2): from the EIPA and Elocity price lists on the download day; shown in the list and, with the date, in the details. EIPA station details downloaded before 0.6.5 have no prices, so the wizard downloads them once more (a few minutes).
+
 ## 0.6.4 (2026-12-24)
 
 **PL**

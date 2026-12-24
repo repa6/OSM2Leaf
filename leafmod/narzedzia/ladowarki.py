@@ -16,10 +16,11 @@ Polecenia:
   ladowarki.py test -o WBLAD.BIN                mały katalog testowy (okolice Krakowa)
 
 Format WBLAD.BIN (little-endian):
-  nagłówek 64 B: 'WBLD', u16 wersja=1, u16 rozmiar rekordu=20, u32 liczba, u32 offset rekordów,
+  nagłówek 64 B: 'WBLD', u16 wersja=2, u16 rozmiar rekordu=24, u32 liczba, u32 offset rekordów,
                  u32 offset napisów, u32 długość napisów, u32 filtr złączy, char[16] data, u32 z EIPA, u32 z Elocity
-  rekord 20 B:   i32 szer., i32 dł. (1/512 sekundy kątowej, jak OBJ_GpsInfo), u32 offset napisu,
-                 u16 kW CCS, u8 kW CHAdeMO, u8 kW AC, u8 złącza, u8 punkty, u8 źródło, u8 flagi
+  rekord 24 B:   i32 szer., i32 dł. (1/512 sekundy kątowej, jak OBJ_GpsInfo), u32 offset napisu,
+                 u16 kW CCS, u8 kW CHAdeMO, u8 kW AC, u8 złącza, u8 punkty, u8 źródło, u8 flagi,
+                 u16 cena AC, u16 cena DC (grosze za kWh, 0xffff = brak; stan z dnia pobrania)
   napisy:        UTF-8 "nazwa\\0operator\\0adres\\0" (tylko ASCII i polskie litery, jak czcionka ekranu)
 Złącza: 1 CHAdeMO, 2 CCS, 4 AC gniazdo Type 2, 8 AC z kablem Type 2, 16 AC Type 1.
 Źródło: 1 EIPA, 2 Elocity, 3 obie.  Flagi: 1 terminal płatniczy.
@@ -46,7 +47,8 @@ POLSKA = (49.0, 14.1, 54.9, 24.2)          # prostokąt: szer. min, dł. min, sz
 K_CHADEMO, K_CCS, K_AC_GN, K_AC_T2, K_AC_T1 = 1, 2, 4, 8, 16
 ZLACZA = {"chademo": K_CHADEMO, "ccs": K_CCS, "ac": K_AC_GN, "ac_t1": K_AC_T1, "ac_t2_kabel": K_AC_T2}
 JEDN = 1843200                             # 1/512" na stopień
-REC = struct.Struct("<iiIHBBBBBB")
+REC = struct.Struct("<iiIHBBBBBBHH")
+BRAK_CENY = 0xffff
 DOM = os.path.join(os.path.expanduser("~"), "leaf", "ladowarki")
 PL = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
 
@@ -87,6 +89,7 @@ XHR = {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}
 # wzorce z leaf_ladowarki.py (AppDaemon, kanał ładowarek)
 _RE_PUNKT = re.compile(r'id="point_(\d+)"')
 _RE_ZLACZE = re.compile(r"(CHADEMO|IEC-62196-[A-Z0-9-]+)\s*\((\d+(?:[.,]\d+)?)&nbsp;kW\)")
+_RE_CENA = re.compile(r"Cennik</small>\s*<small>\s*([\d.,]+)\s*zł&nbsp;/&nbsp;kWh")
 _RE_OPER = re.compile(r"Nazwa operatora</small>.*?&nbsp;([^<]+)<", re.S)
 _RE_ADRES = re.compile(r"Nazwa i adres</small>.*?&nbsp;([^<]+)<", re.S)
 _SUFIKSY = re.compile(
@@ -150,17 +153,27 @@ def parsuj_pule(j):
     h = j.get("html") or ""
     tytul = html.unescape((j.get("title") or "").split(" / ")[0]).strip()
     oper, adres = _RE_OPER.search(h), _RE_ADRES.search(h)
-    kw, maska = {"cha": 0, "ccs": 0, "ac": 0}, 0
-    for z, moc in _RE_ZLACZE.findall(h):
-        k = kat_eipa(z)
-        if not k:
-            continue
-        maska |= k
-        klucz = "cha" if k == K_CHADEMO else "ccs" if k == K_CCS else "ac"
-        kw[klucz] = max(kw[klucz], float(moc.replace(",", ".")))
+    kw, maska, ceny = {"cha": 0, "ccs": 0, "ac": 0}, 0, {"ac": None, "dc": None}
+    starty = list(_RE_PUNKT.finditer(h))
+    kawalki = [h[m.end(): starty[i + 1].start() if i + 1 < len(starty) else len(h)] for i, m in enumerate(starty)] or [h]
+    for kaw in kawalki:
+        rodzaj = None
+        for z, moc in _RE_ZLACZE.findall(kaw):
+            k = kat_eipa(z)
+            if not k:
+                continue
+            maska |= k
+            klucz = "cha" if k == K_CHADEMO else "ccs" if k == K_CCS else "ac"
+            kw[klucz] = max(kw[klucz], float(moc.replace(",", ".")))
+            rodzaj = "dc" if k in (K_CHADEMO, K_CCS) else (rodzaj or "ac")
+        c = _RE_CENA.search(kaw)
+        if rodzaj and c:
+            v = float(c.group(1).replace(",", "."))
+            if ceny[rodzaj] is None or v < ceny[rodzaj]:
+                ceny[rodzaj] = v
     return {"nazwa": tytul, "operator": html.unescape(oper.group(1)).strip() if oper else "",
             "adres": html.unescape(adres.group(1)).strip() if adres else "", "kw": kw, "zlacza": maska,
-            "punkty": len(set(_RE_PUNKT.findall(h)))}
+            "punkty": len(set(_RE_PUNKT.findall(h))), "ceny": ceny}
 
 
 def stacja_eipa(p, d):
@@ -172,7 +185,9 @@ def stacja_eipa(p, d):
     kw = {"cha": 0, "ccs": 0, "ac": 0}
     nazwa = oper = adres = ""
     punkty = 0
+    ceny = {"ac": None, "dc": None}
     if d:
+        ceny = d.get("ceny") or ceny
         maska |= d["zlacza"]
         kw, punkty = d["kw"], d["punkty"]
         adres = bez_kodu(d["adres"])
@@ -193,7 +208,7 @@ def stacja_eipa(p, d):
             kw["ac"] = min(mx, 43)
     return {"lat": float(p["latitude"]), "lon": float(p["longitude"]), "nazwa": czysc(nazwa),
             "operator": czysc(oper), "adres": czysc(adres), "zlacza": maska, "kw": kw, "punkty": punkty,
-            "zrodlo": 1, "flagi": 0}
+            "zrodlo": 1, "flagi": 0, "ceny": dict(ceny)}
 
 
 # ------------------------------------------------------------------ Elocity
@@ -264,8 +279,26 @@ def surowe_elocity(j):
         a = c.get("address") or {}
         out.append({"name": c.get("name"), "operator_name": c.get("operator_name"), "has_terminal": c.get("has_terminal"),
                     "address": {k: a.get(k) for k in ("street", "street_apartment_number", "city", "lat", "lng")},
-                    "ports": [{k: p.get(k) for k in ("connector_type", "has_cable", "power")} for p in c.get("ports") or []]})
+                    "ports": [dict({k: p.get(k) for k in ("connector_type", "has_cable", "power")}, cena=cena_portu(p))
+                              for p in c.get("ports") or []]})
     return out
+
+
+def cena_portu(p):
+    """zł/kWh z cennika portu Elocity: poniedziałek w południe (typowa cena), None gdy brak."""
+    if "cena" in p:
+        return p["cena"]
+    cl = p.get("price_list_v2") or {}
+    if cl.get("is_free"):
+        return 0.0
+    tabs = cl.get("tabs") or []
+    tab = next((t for t in tabs if t.get("day_of_week") == "MONDAY"), tabs[0] if tabs else None)
+    for t in (tab or {}).get("templates") or []:
+        if (t.get("from_time") or "00:00") <= "12:00" < (t.get("to_time") or "24:00"):
+            m = re.search(r"(\d+(?:[.,]\d+)?)\s*PLN/kWh", " ".join(t.get("belt") or []))
+            if m:
+                return float(m.group(1).replace(",", "."))
+    return None
 
 
 def stacje_elocity(j):
@@ -275,13 +308,17 @@ def stacje_elocity(j):
         a = c.get("address") or {}
         if a.get("lat") is None or a.get("lng") is None:
             continue
-        maska, kw = 0, {"cha": 0, "ccs": 0, "ac": 0}
+        maska, kw, ceny = 0, {"cha": 0, "ccs": 0, "ac": 0}, {"ac": None, "dc": None}
         for p in c.get("ports") or []:
             k = kat_elocity(p.get("connector_type"), p.get("has_cable"))
             if not k:
                 continue
             maska |= k
             klucz = "cha" if k == K_CHADEMO else "ccs" if k == K_CCS else "ac"
+            r = "dc" if k in (K_CHADEMO, K_CCS) else "ac"
+            v = cena_portu(p)
+            if v is not None and (ceny[r] is None or v < ceny[r]):
+                ceny[r] = v
             try:
                 kw[klucz] = max(kw[klucz], float(p.get("power") or 0))
             except (TypeError, ValueError):
@@ -293,7 +330,7 @@ def stacje_elocity(j):
                     "operator": czysc(krotki_operator(c.get("operator_name"))),
                     "adres": czysc(", ".join(x for x in (ulica, a.get("city")) if x)),
                     "zlacza": maska, "kw": kw, "punkty": len(c.get("ports") or []), "zrodlo": 2,
-                    "flagi": 1 if c.get("has_terminal") else 0})
+                    "flagi": 1 if c.get("has_terminal") else 0, "ceny": ceny})
     return out
 
 
@@ -311,11 +348,11 @@ def _zapisz_json(d, sciezka):
     os.replace(tmp, sciezka)
 
 
-def _szczegoly(klucze, pobierz_jeden, pam, sciezka, opis, log, rownolegle=4, ttl=30 * 86400):
+def _szczegoly(klucze, pobierz_jeden, pam, sciezka, opis, log, rownolegle=4, ttl=30 * 86400, wazny=lambda d: True):
     """Uzupełnia pam {klucz: {t, d}} o brakujące i stare wpisy; zapis co 500, żeby przerwane pobieranie
     nie przepadło."""
     teraz = time.time()
-    braki = [k for k in klucze if k not in pam or teraz - pam[k]["t"] > ttl]
+    braki = [k for k in klucze if k not in pam or teraz - pam[k]["t"] > ttl or not wazny(pam[k]["d"])]
     if braki:
         log(f"{opis}: pobieram szczegóły {len(braki)} z {len(klucze)} (pierwszy raz kilka minut)")
     bledy = 0
@@ -351,7 +388,8 @@ def pobierz(katalog, log=print):
 
     def pula(pid):
         return parsuj_pule(json.loads(_get(f"https://eipa.udt.gov.pl/ajax/pool_html/{pid}", XHR, 30)))
-    _szczegoly([str(p["id"]) for p in pule], pula, _pamiec(sc), sc, "EIPA", log)
+    _szczegoly([str(p["id"]) for p in pule], pula, _pamiec(sc), sc, "EIPA", log,
+               wazny=lambda d: "ceny" in d)          # wpisy sprzed 0.6.5 nie mają cen
 
     t = time.time()
     elo = Elocity(log)
@@ -383,7 +421,7 @@ def polacz(eipa, elo, prog_m=60):
     siatka = {}
     for i, s in enumerate(eipa):
         siatka.setdefault((round(s["lat"], 3), round(s["lon"], 3)), []).append(i)
-    wynik = [dict(s) for s in eipa]
+    wynik = [dict(s, ceny=dict(s["ceny"])) for s in eipa]
     dodane = 0
     for s in elo:
         best, bd = None, prog_m
@@ -404,6 +442,7 @@ def polacz(eipa, elo, prog_m=60):
             w["zlacza"] |= s["zlacza"]
             for k in ("cha", "ccs", "ac"):
                 w["kw"][k] = max(w["kw"][k], s["kw"][k])
+            w["ceny"] = {r: s["ceny"][r] if s["ceny"][r] is not None else w["ceny"][r] for r in ("ac", "dc")}
             if not w["nazwa"]:
                 w["nazwa"] = s["nazwa"]
     return wynik, dodane
@@ -425,7 +464,7 @@ def scal_bliskie(stacje, prog_m=30):
     for i, s in enumerate(stacje):
         if i in zjedzone:
             continue
-        w = dict(s, kw=dict(s["kw"]))
+        w = dict(s, kw=dict(s["kw"]), ceny=dict(s["ceny"]))
         ks, kd = round(s["lat"], 3), round(s["lon"], 3)
         for a in (-0.001, 0, 0.001):
             for b in (-0.001, 0, 0.001):
@@ -442,6 +481,9 @@ def scal_bliskie(stacje, prog_m=30):
                     w["punkty"] += t["punkty"]
                     for k in ("cha", "ccs", "ac"):
                         w["kw"][k] = max(w["kw"][k], t["kw"][k])
+                    for r in ("ac", "dc"):
+                        v = [x for x in (w["ceny"][r], t["ceny"][r]) if x is not None]
+                        w["ceny"][r] = min(v) if v else None
                     if w["nazwa"] != t["nazwa"]:
                         p = _wspolny_poczatek(w["nazwa"], t["nazwa"])
                         w["nazwa"] = p if len(p) >= 4 else (w["nazwa"] or t["nazwa"])
@@ -461,10 +503,11 @@ def zapisz_bin(stacje, sciezka, filtr=0, data=None):
         kw = s["kw"]
         rek += REC.pack(round(s["lat"] * JEDN), round(s["lon"] * JEDN), off, min(65535, round(kw["ccs"])),
                         min(255, round(kw["cha"])), min(255, round(kw["ac"])), s["zlacza"] & 0xff,
-                        min(255, s["punkty"]), s["zrodlo"], s["flagi"])
+                        min(255, s["punkty"]), s["zrodlo"], s["flagi"],
+                        *[BRAK_CENY if s["ceny"][r] is None else min(65534, round(s["ceny"][r] * 100)) for r in ("ac", "dc")])
     n_eipa = sum(1 for s in stacje if s["zrodlo"] & 1)
     n_elo = sum(1 for s in stacje if s["zrodlo"] == 2)
-    hdr = struct.pack("<4sHHIIIII16sII", b"WBLD", 1, REC.size, len(stacje), 64, 64 + len(rek), len(napisy),
+    hdr = struct.pack("<4sHHIIIII16sII", b"WBLD", 2, REC.size, len(stacje), 64, 64 + len(rek), len(napisy),
                       filtr, data, n_eipa, n_elo)
     hdr = hdr.ljust(64, b"\0")
     with open(sciezka, "wb") as f:
@@ -475,14 +518,15 @@ def zapisz_bin(stacje, sciezka, filtr=0, data=None):
 def czytaj_bin(sciezka):
     b = open(sciezka, "rb").read()
     mg, ver, rs, n, roff, soff, sl, filtr, data, ne, nl = struct.unpack_from("<4sHHIIIII16sII", b)
-    assert mg == b"WBLD" and ver == 1 and rs == REC.size
+    assert mg == b"WBLD" and ver == 2 and rs == REC.size
     out = []
     for i in range(n):
-        la, lo, so, kc, kh, ka, m, p, z, fl = REC.unpack_from(b, roff + i * rs)
+        la, lo, so, kc, kh, ka, m, p, z, fl, ca, cd = REC.unpack_from(b, roff + i * rs)
         nz, op, ad = b[soff + so:].split(b"\0")[:3]
         out.append({"lat": la / JEDN, "lon": lo / JEDN, "nazwa": nz.decode(), "operator": op.decode(),
                     "adres": ad.decode(), "zlacza": m, "kw": {"ccs": kc, "cha": kh, "ac": ka}, "punkty": p,
-                    "zrodlo": z, "flagi": fl})
+                    "zrodlo": z, "flagi": fl,
+                    "ceny": {"ac": None if ca == BRAK_CENY else ca / 100, "dc": None if cd == BRAK_CENY else cd / 100}})
     return {"filtr": filtr, "data": data.rstrip(b"\0").decode(), "eipa": ne, "elocity": nl}, out
 
 
@@ -556,10 +600,11 @@ def main():
         hdr, st = czytaj_bin(a.plik)
         print(f"{len(st)} stacji, dane z {hdr['data']}, filtr {hdr['filtr']}")
         for d, s in najblizsze(st, a.lat, a.lon, hdr["filtr"]):
-            print(f"{d / 1000:6.1f} km  {s['nazwa'] or s['operator']:<36.36} {s['adres']:<40.40} z={s['zlacza']} {s['kw']}")
+            print(f"{d / 1000:6.1f} km  {s['nazwa'] or s['operator']:<36.36} {s['adres']:<40.40} z={s['zlacza']} {s['kw']} {s['ceny']}")
     elif a.cmd == "test":
         st = [{"nazwa": n, "operator": o, "adres": ad, "lat": la, "lon": lo, "zlacza": m,
-               "kw": {"cha": kc, "ccs": kcc, "ac": ka}, "punkty": 2, "zrodlo": 1, "flagi": 0}
+               "kw": {"cha": kc, "ccs": kcc, "ac": ka}, "punkty": 2, "zrodlo": 1, "flagi": 0,
+               "ceny": {"ac": 1.97 if ka else None, "dc": 2.49 if kc or kcc else None}}
               for n, o, ad, la, lo, m, kc, kcc, ka in TEST]
         filtr = 0
         for z in [z for z in a.zlacza.split(",") if z]:
