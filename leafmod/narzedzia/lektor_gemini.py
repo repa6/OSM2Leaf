@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """lektor_gemini.py - cały polski lektor nawigacji z Gemini TTS (Cloud Text-to-Speech).
 
+Zastąpione przez lektor.py (paczki lektora, wybór w kreatorze). Nagrania z tego skryptu przeniesiesz:
+  lektor.py importuj ~/leaf/work-pl-ui/wavs-gemini --nazwa gemini-callirrhoe --zrodlo "Google Cloud TTS (Gemini)"
+
 Dla każdego tłumaczonego klipu z voice-pl.tsv (kolumna 3; poprawki z zasoby/teksty/lektor-poprawki.tsv
 mają pierwszeństwo) robi nagranie głosem i stylem wybranym w porównaniu (domyślnie Callirrhoe,
 "nawigacja-pl", gemini-3.1-flash-tts-preview) i zapisuje je jako NNN.wav, 22 050 Hz mono, tak jak

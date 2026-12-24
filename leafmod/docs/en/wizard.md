@@ -93,35 +93,8 @@ The screen shows one line per step. The full output of every command goes to the
 (`~/leaf/karty/NAME.log`, `~/leaf/leafmod-dane/zestawy/*/budowa.log`). Every detail on screen:
 `LEAFMOD_GADATLIWY=1 leafmod`.
 
-## Working on the voice
+## Voice
 
-Voice prompts are clips joined by the navigation's table (1118 prompts from 688 clips). The clip
-texts are in `OSM2Leaf/skins/polish-ui/voice-pl.tsv` (column 3). To listen on the computer:
-
-```
-python3 narzedzia/glos_odsluch.py --synteza -o "/mnt/c/Users/<you>/Downloads/navi leaf/glos"
-```
-
-It needs `~/leaf/work-pl-ui` from one card build with the Polish voice (Piper and the voice model).
-`--synteza` speaks only the clips whose text changed. The result `glos/index.html` plays every prompt
-in Polish and in English, processed as the radio will play it; clicking a word plays that clip alone.
-The next card build uses the corrected recordings. The English clips are factory recordings: for
-listening on your own computer only.
-
-### Chatterbox (better voice, GPU)
-
-`narzedzia/glos_chatterbox.py` runs the same comparison as `glos_porownanie.py` with Chatterbox
-Multilingual (Resemble AI, MIT, Polish included). It needs an NVIDIA card visible in WSL
-(`nvidia-smi`) and a separate venv of a few GB:
-
-```
-uv venv -q --python 3.12 ~/leaf/cb-venv
-uv pip install --python ~/leaf/cb-venv/bin/python chatterbox-tts
-~/leaf/cb-venv/bin/python narzedzia/glos_chatterbox.py [--probka my-voice.wav]
-```
-
-`--probka`: 5–15 s of clean Polish speech by one person; Chatterbox clones that voice. Without a
-sample it speaks with the model's built-in voice. `--probka piper:gosia` makes the sample with Piper (a female
-voice). Every recording carries an inaudible watermark (PerTh); its module needs `setuptools<81`.
-Model v3 (fewer additions after the end of the sentence) is in the package from GitHub:
-`uv pip install --python ~/leaf/cb-venv/bin/python "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git"`.
+With the “Polish voice” patch ticked the wizard asks which voice pack to use: Piper (voice gosia, free,
+recorded automatically during the build) or a pack from `~/leaf/lektory`. Packs are made, imported and
+checked with `narzedzia/lektor.py` - see [voice](voice.md).

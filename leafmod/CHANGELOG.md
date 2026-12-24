@@ -3,6 +3,7 @@
 ## 0.6.3 (2026-12-24)
 
 **PL**
+- Wybór lektora w kreatorze: Piper (gosia) albo paczka z `~/leaf/lektory`; niepełną paczkę kreator uzupełnia Piperem. `narzedzia/lektor.py`: silniki Piper, Gemini (Cloud TTS i Gemini API), Amazon Polly (Jacek, Jan, Ewa, Maja, Ola) i własne wtyczki; próbki, nagrywanie z kontrolą długości, import własnych nagrań, sprawdzanie, odsłuch. Dokumentacja: docs/pl/lektor.md.
 - Z polską skórką rodzaje miejsc ciekawych są po polsku (było po włosku: „BAR E PUB”, „SALONE DA TÈ”,
   kuchnie restauracji): `narzedzia/poi_nazwy.py` przepisuje ramkę włoską w `REFER001/ICADM001.DAT`.
   Polskie litery, gdy czcionka karty je ma (karta z profilem PL), inaczej bez ogonków.
@@ -13,6 +14,7 @@
 - `narzedzia/glos_gemini.py` (porównanie stylów Gemini TTS) i `narzedzia/lektor_gemini.py` (cały lektor z Gemini TTS przez Cloud Text-to-Speech, kontrola długości, `--zastosuj` dla kreatora). `zasoby/teksty/lektor-poprawki.tsv`: „Fotoradar.” zamiast żartu.
 
 **EN**
+- Voice choice in the wizard: Piper (gosia) or a pack from `~/leaf/lektory`; an incomplete pack is filled with Piper. `narzedzia/lektor.py`: Piper, Gemini (Cloud TTS and Gemini API), Amazon Polly (Jacek, Jan, Ewa, Maja, Ola) and own engine plugins; samples, recording with a length check, importing own recordings, checking, listening. Docs: docs/en/voice.md.
 - With a Polish skin the points-of-interest categories are in Polish (they were Italian: “BAR E PUB”,
   “SALONE DA TÈ”, restaurant cuisines): `narzedzia/poi_nazwy.py` rewrites the Italian frame in
   `REFER001/ICADM001.DAT`. Polish letters when the card font has them (a card built with the PL

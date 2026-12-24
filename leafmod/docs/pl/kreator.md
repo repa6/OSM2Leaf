@@ -92,35 +92,8 @@ Na ekranie jest jedna linia na krok. Pełne wyjście poleceń trafia do logu
 (`~/leaf/karty/NAZWA.log`, `~/leaf/leafmod-dane/zestawy/*/budowa.log`). Wszystkie szczegóły
 na ekranie: `LEAFMOD_GADATLIWY=1 leafmod`.
 
-## Praca nad lektorem
+## Lektor
 
-Komunikaty głosowe to klipy sklejane według tabeli nawigacji (1118 komunikatów z 688 klipów).
-Teksty klipów są w `OSM2Leaf/skins/polish-ui/voice-pl.tsv` (kolumna 3). Do odsłuchu na komputerze:
-
-```
-python3 narzedzia/glos_odsluch.py --synteza -o "/mnt/c/Users/<ty>/Downloads/navi leaf/glos"
-```
-
-Potrzebny jest katalog `~/leaf/work-pl-ui` z jednej budowy karty z polskim lektorem (Piper i głos).
-`--synteza` syntezuje tylko klipy, których tekst się zmienił. Wynik `glos/index.html` odtwarza każdy
-komunikat po polsku i po angielsku, tak jak po obróbce zagra radio; kliknięcie słowa odtwarza sam klip.
-Kolejna budowa karty bierze poprawione nagrania. Klipy angielskie to nagrania fabryczne: tylko do
-odsłuchu u siebie.
-
-### Chatterbox (lepszy głos, GPU)
-
-`narzedzia/glos_chatterbox.py` robi to samo porównanie co `glos_porownanie.py`, silnikiem Chatterbox
-Multilingual (Resemble AI, MIT, polski w zestawie). Potrzebuje karty NVIDIA widocznej w WSL
-(`nvidia-smi`) i osobnego venv, kilka GB:
-
-```
-uv venv -q --python 3.12 ~/leaf/cb-venv
-uv pip install --python ~/leaf/cb-venv/bin/python chatterbox-tts
-~/leaf/cb-venv/bin/python narzedzia/glos_chatterbox.py [--probka moj-glos.wav]
-```
-
-`--probka`: 5–15 s czystej polskiej mowy jednej osoby; Chatterbox sklonuje ten głos. Bez próbki
-mówi wbudowanym głosem modelu. `--probka piper:gosia` robi próbkę głosem Pipera (kobiecy głos).
-Każde nagranie ma niesłyszalny znak wodny (PerTh); moduł znaku wodnego potrzebuje `setuptools<81`.
-Model v3 (mniej dopowiedzeń po końcu zdania) jest w pakiecie z GitHuba:
-`uv pip install --python ~/leaf/cb-venv/bin/python "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git"`.
+Po zaznaczeniu łatki „Polski lektor” kreator pyta, którą paczką lektora mówić: Piperem (głos gosia,
+darmowy, nagrywa się sam przy budowie) albo paczką z `~/leaf/lektory`. Paczki robi, importuje
+i sprawdza `narzedzia/lektor.py` - zobacz [lektor](lektor.md).

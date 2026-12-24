@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import html
 import json
+import shutil
 import os
 import subprocess
 import sys
@@ -41,8 +42,12 @@ def main():
     ap.add_argument('--gid', help='fabryczne SBE00000.GID (domyślnie z --praca)')
     ap.add_argument('--synteza', action='store_true', help='zsyntezuj klipy, których tekst się zmienił (Piper z --praca)')
     ap.add_argument('--tempo', default='0.95', help='length-scale Pipera, jak w kreatorze')
-    ap.add_argument('-o', '--wynik', default='/mnt/c/Users/wbiel/Downloads/navi leaf/glos')
+    ap.add_argument('-o', '--wynik', help='domyślnie Downloads/navi leaf/glos (dla paczki: glos/<nazwa>)')
+    ap.add_argument('--wav-dir', help='paczka lektora (lektor.py): jej nagrania nad nagraniami Pipera z --praca')
+    ap.add_argument('--tsv-paczki', help='teksty paczki (teksty.tsv) do podpisów na stronie')
     a = ap.parse_args()
+    baza = '/mnt/c/Users/wbiel/Downloads/navi leaf/glos'
+    a.wynik = a.wynik or (os.path.join(baza, os.path.basename(os.path.normpath(a.wav_dir))) if a.wav_dir else baza)
     sys.path.insert(0, os.path.join(a.osm2leaf, 'tools'))
     import gid_voice as G
     tsv = a.tsv or os.path.join(a.osm2leaf, 'skins', 'polish-ui', 'voice-pl.tsv')
@@ -89,6 +94,18 @@ def main():
     en = G.Gid(open(gid, 'rb').read())
     with tempfile.TemporaryDirectory() as tmp:
         pl_gid = os.path.join(tmp, 'pl.GID')
+        if a.wav_dir:                     # paczka: jej nagrania, brakujące z Pipera (jak w kreatorze)
+            razem = os.path.join(tmp, 'wavs')
+            os.makedirs(razem)
+            for d in (wavs, a.wav_dir):
+                for f in os.listdir(d) if os.path.isdir(d) else []:
+                    if f[:3].isdigit() and f.endswith('.wav'):
+                        shutil.copy2(os.path.join(d, f), os.path.join(razem, f))
+            wavs = razem
+            if a.tsv_paczki and os.path.exists(a.tsv_paczki):
+                for k, (e, t) in G.load_tsv(a.tsv_paczki).items():
+                    if t:
+                        rows[k] = (rows.get(k, (e, ''))[0], t)
         brak = [k for k, (_, pl) in rows.items() if pl and not os.path.exists(os.path.join(wavs, '%03d.wav' % k))]
         if brak:
             sys.exit('brak nagrań dla %d klipów (%s...) - uruchom z --synteza' % (len(brak), brak[:8]))

@@ -89,6 +89,7 @@ Dla użytkownika:
 - [Kreator krok po kroku](docs/pl/kreator.md): mapy, przyciski, łatki, nagrywanie karty
 - [Przyciski i programy](docs/pl/przyciski.md): co można podpiąć pod który przycisk
 - [Blokada karty](docs/pl/blokada-karty.md): pierwsze włożenie, odblokowanie, odzyskiwanie
+- [Lektor](docs/pl/lektor.md): paczki głosu (Piper, Gemini, Amazon Polly, własne nagrania), polecenie stylu
 - [Alerty z Home Assistanta](docs/pl/alerty-ha.md): integracja HA, Cloudflare, test
 - [DOOM](docs/pl/doom.md): sterowanie, wyjście, ograniczenia
 - [Zgodność z innymi wersjami oprogramowania](docs/pl/zgodnosc.md)

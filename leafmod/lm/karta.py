@@ -161,7 +161,7 @@ def menu_przyciski(plan, Z):
 LATKI = [
     # znacznik, opis, domyślnie
     ('zgoda', 'Bez ekranu zgody "OK" przy starcie', True),
-    ('lektor', 'Polski lektor (Piper, głos gosia) w miejscu włoskiego', True),
+    ('lektor', 'Polski lektor w miejscu włoskiego (głos wybierzesz w następnym kroku)', True),
     ('lektor_en', 'Polski lektor także w miejscu angielskiego (angielskie menu + polski głos)', False),
     ('ikony', 'Ikony sieci na mapie (Orlen, BP, Biedronka, Żabka, IKEA, McDonald\'s...)', True),
     ('stacje', 'Stacje paliw zawsze widoczne na mapie', True),
@@ -249,6 +249,9 @@ def menu_latki(plan, Z):
         lt[k] = k in wyb
     if lt.get('lektor_en') and not lt.get('lektor'):
         lt['lektor'] = True
+    if lt.get('lektor'):
+        lt['lektor_paczka'] = ui.wybor_jednego('Lektor (paczki robi i importuje narzedzia/lektor.py, zobacz docs/pl/lektor.md):',
+                                               paczki_lektora(), lt.get('lektor_paczka', 'piper-gosia'))
     mozl = sorted({klucz_latki(k) for k, _, _ in poz if lt.get(k) and ZG.ocena(Z, klucz_latki(k))[0] == 'mozliwe'})
     if mozl:
         ZG.zatwierdz(Z, plan, mozl)
@@ -305,6 +308,9 @@ def podsumowanie(plan):
         out.append('  %-40s %s' % (o, opis_akcji(plan.get('przyciski', {}).get(k))))
     lt = plan.get('latki', {})
     out += ['', 'Łatki:'] + ['  [%s] %s' % ('x' if lt.get(k) else ' ', o) for k, o, _ in LATKI]
+    if lt.get('lektor'):
+        out.append('  lektor: %s' % dict(paczki_lektora()).get(lt.get('lektor_paczka', PACZKA_PIPER),
+                                                              '%s (paczki nie ma - będzie Piper)' % lt.get('lektor_paczka')))
     out.append('  skórka: %s' % dict((k, o) for k, o, _ in SKORKI)[lt.get('skorka', 'fabryczna')])
     out.append('  animacja: %s' % dict((k, o) for k, o, _ in ANIMACJE)[lt.get('animacja', 'fabryczna')])
     if lt.get('animacja') == 'rysunek' and lt.get('rysunek'):
@@ -371,7 +377,25 @@ def skn_put(img, skn):
     print('  ✓ skórka zapisana')
 
 
-def _lektor(img, log, en):
+PACZKA_PIPER = 'piper-gosia'
+
+
+def paczki_lektora():
+    """[(nazwa, opis)] do wyboru w kreatorze: Piper z kreatora i paczki z ~/leaf/lektory."""
+    out = [(PACZKA_PIPER, 'Piper, głos gosia (darmowy, nagrywa się sam przy budowie)')]
+    for j in sorted(glob.glob(os.path.join(K.LEAF, 'lektory', '*', 'lektor.json'))):
+        d = os.path.dirname(j)
+        try:
+            o = K.wczytaj_json(j)
+        except Exception:
+            o = {}
+        n = len(glob.glob(os.path.join(d, '[0-9][0-9][0-9].wav')))
+        out.append((os.path.basename(d), '%s (%d klipów%s)' % (o.get('opis') or os.path.basename(d), n,
+                                                                ', reszta z Pipera' if n < 559 else '')))
+    return out
+
+
+def _lektor(img, log, en, paczka=PACZKA_PIPER):
     w = os.path.join(K.LEAF, 'work-pl-ui')
     os.makedirs(w, exist_ok=True)
     off = S.partycja_fat(img)
@@ -379,21 +403,39 @@ def _lektor(img, log, en):
     for f in ('GID/SBE00000.GID', 'TTS/TBE00000.TTS', 'VR/VBE00000.AGM'):
         K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::SPEECH/BE/' + f, os.path.join(w, os.path.basename(f))],
               log=log, env=env, opis='odczyt %s' % os.path.basename(f))
-    venv = os.path.join(w, 'venv')
-    if not os.path.exists(os.path.join(venv, 'bin', 'piper')):
-        K.run(['uv', 'venv', '-q', venv], log=log, opis='środowisko Piper')
-        K.run(['uv', 'pip', 'install', '-q', '--python', os.path.join(venv, 'bin', 'python'), 'piper-tts'], log=log, opis='instalacja Piper (raz)')
-    model = os.path.join(w, 'pl_PL-gosia-medium.onnx')
-    base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pl/pl_PL/gosia/medium'
-    for f, u in ((model, base + '/pl_PL-gosia-medium.onnx'), (model + '.json', base + '/pl_PL-gosia-medium.onnx.json')):
-        if not os.path.exists(f):
-            K.run(['wget', '-q', '-O', f, u], log=log, opis='pobieranie głosu %s' % os.path.basename(f))
-    vp = os.path.join(venv, 'bin', 'python')
     tsv = os.path.join(_ol(), 'skins', 'polish-ui', 'voice-pl.tsv')
     wavs = os.path.join(w, 'wavs')
-    if not glob.glob(os.path.join(wavs, '*.wav')):
-        K.run([vp, _olt('gid_voice.py'), 'synth', '--tsv', tsv, '--model', model, '-o', wavs, '--length-scale', '0.95',
-               '--piper', os.path.join(venv, 'bin', 'piper')], log=log, opis='synteza komunikatów (raz, kilka minut)')
+    pdir = os.path.join(K.LEAF, 'lektory', paczka) if paczka and paczka != PACZKA_PIPER else None
+    if pdir and not os.path.isdir(pdir):
+        ui.uwaga('paczki lektora %s nie ma (%s) - lektor z Pipera' % (paczka, pdir))
+        pdir = None
+    tk = [int(l.split('\t')[0]) for l in open(tsv, encoding='utf-8')
+          if l[:1].isdigit() and len(l.rstrip('\n').split('\t')) > 2 and l.rstrip('\n').split('\t')[2]]
+    pelna = bool(pdir) and all(os.path.exists(os.path.join(pdir, '%03d.wav' % k)) for k in tk)
+    vp = sys.executable                   # gid_voice.py build to sama biblioteka standardowa
+    if not pelna and not glob.glob(os.path.join(wavs, '*.wav')):
+        venv = os.path.join(w, 'venv')    # Piper potrzebny tylko do syntezy brakujących klipów
+        if not os.path.exists(os.path.join(venv, 'bin', 'piper')):
+            K.run(['uv', 'venv', '-q', venv], log=log, opis='środowisko Piper')
+            K.run(['uv', 'pip', 'install', '-q', '--python', os.path.join(venv, 'bin', 'python'), 'piper-tts'], log=log, opis='instalacja Piper (raz)')
+        model = os.path.join(w, 'pl_PL-gosia-medium.onnx')
+        base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pl/pl_PL/gosia/medium'
+        for f, u in ((model, base + '/pl_PL-gosia-medium.onnx'), (model + '.json', base + '/pl_PL-gosia-medium.onnx.json')):
+            if not os.path.exists(f):
+                K.run(['wget', '-q', '-O', f, u], log=log, opis='pobieranie głosu %s' % os.path.basename(f))
+        K.run([os.path.join(venv, 'bin', 'python'), _olt('gid_voice.py'), 'synth', '--tsv', tsv, '--model', model, '-o', wavs,
+               '--length-scale', '0.95', '--piper', os.path.join(venv, 'bin', 'piper')], log=log,
+              opis='synteza komunikatów (raz, kilka minut)')
+    if pdir:                              # paczka nad nagraniami Pipera (brakujące klipy z Pipera)
+        razem = os.path.join(w, 'wavs-karta')
+        shutil.rmtree(razem, ignore_errors=True)
+        os.makedirs(razem)
+        for d in ([] if pelna else [wavs]) + [pdir]:
+            for f in os.listdir(d):
+                if f[:3].isdigit() and f.endswith('.wav'):
+                    shutil.copy2(os.path.join(d, f), os.path.join(razem, f))
+        wavs = razem
+        print('  lektor: paczka %s%s' % (paczka, '' if pelna else ' + brakujące klipy z Pipera'))
     K.run([vp, _olt('gid_voice.py'), 'build', os.path.join(w, 'SBE00000.GID'), '--tsv', tsv, '--wav-dir', wavs,
            '-o', os.path.join(w, 'SIT00000.GID'), '--rename', 'IT'], log=log, opis='pakiet komunikatów (IT)')
     K.py(_olt('speech_swap.py'), 'rename', os.path.join(w, 'TBE00000.TTS'), '--src', 'BE', '--dst', 'IT', '-o',
@@ -651,8 +693,8 @@ def zbuduj(plan):
                     K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(),
                          *[('--check' if x == '--tsv' else x) for x in tx], log=log, opis='kontrola tekstów')
     if lt.get('lektor'):
-        ui.naglowek('polski lektor')
-        _lektor(dst, log, lt.get('lektor_en'))
+        ui.naglowek('polski lektor (%s)' % lt.get('lektor_paczka', PACZKA_PIPER))
+        _lektor(dst, log, lt.get('lektor_en'), lt.get('lektor_paczka', PACZKA_PIPER))
     an = dict((k, f) for k, _, f in ANIMACJE).get(lt.get('animacja', 'fabryczna'))
     if lt.get('animacja') == 'rysunek':
         from . import animacja as A
