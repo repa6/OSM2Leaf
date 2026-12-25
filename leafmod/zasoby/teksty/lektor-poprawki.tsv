@@ -3,3 +3,23 @@
 264	Speed camera	Fotoradar.
 315	N	enn
 341	N	enn
+# 25.12.2026: bez żartów z OSM2Leaf voice-pl.tsv (oryginały z żartami: lektor-zarty.tsv)
+12	Voice guidance off	Prowadzenie głosowe wyłączone.
+13	Continue on the current route.	Jedź dalej obecną trasą.
+15	If possible make a U-turn.	Jeśli możesz, zawróć.
+16	No destination is set.	Nie ustawiono celu.
+17	No route is set.	Nie ustawiono trasy.
+31	at your destination.	u celu.
+94	There is a rest area.	Przed tobą miejsce obsługi podróżnych.
+260	There is a tall booth.	Przed tobą punkt poboru opłat.
+261	Railway crossing	Przejazd kolejowy.
+263	Speed limit exceeded	Przekroczona prędkość.
+274	Data not available for the complete route.	Brak danych dla całej trasy.
+278	Route is only possible through an avoid area.	Trasa prowadzi tylko przez obszar unikany.
+471	stationary traffic	ruch stoi
+509	Poland	Polski
+559	Traffic conditions have changed. Do you accept new route?	Zmieniły się warunki na drodze. Akceptujesz nową trasę?
+563	ending route guidance	Kończę prowadzenie.
+591	Very low battery charge	Bardzo niski poziom baterii.
+592	Power output is being limited.	Moc jest ograniczona.
+593	You might not be able to reach destination.	Możesz nie dojechać do celu.

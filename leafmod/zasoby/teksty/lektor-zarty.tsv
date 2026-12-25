@@ -1,0 +1,21 @@
+# Teksty z żartami (OSM2Leaf voice-pl.tsv) - dla chętnych: lektor.py nagraj ... --teksty lektor-zarty.tsv
+12	Voice guidance off	Prowadzenie głosowe wyłączone. Przechodzę w tryb tekstowy.
+13	Continue on the current route.	Jedź dalej obecną trasą. Wszystkie testy zielone.
+15	If possible make a U-turn.	Jeśli możesz, zawróć. Kontrol zet na drodze.
+16	No destination is set.	Nie ustawiono celu. Nul pojnter.
+17	No route is set.	Nie ustawiono trasy. Wartość niezdefiniowana.
+31	at your destination.	u celu. Misja wykonana, osiągnięcie odblokowane.
+94	There is a rest area.	Przed tobą miejsce obsługi podróżnych. Czas na pit stop.
+260	There is a tall booth.	Przed tobą bramki. Przygotuj mikropłatność.
+261	Railway crossing	Przejazd kolejowy. Nie testuj na produkcji.
+263	Speed limit exceeded	Przekroczona prędkość. To nie jest benczmark.
+264	Speed camera	Fotoradar. Uśmiech do kamery.
+274	Data not available for the complete route.	Brak danych dla całej trasy. Cztery zero cztery.
+278	Route is only possible through an avoid area.	Trasa prowadzi tylko przez obszar unikany. W grafie nie ma innej ścieżki.
+471	stationary traffic	ruch stoi. Jak kolejka do bilda.
+509	Poland	Polski. Witaj w domu.
+559	Traffic conditions have changed. Do you accept new route?	Zmieniły się warunki na drodze. Akceptujesz nową trasę? Merdżujemy?
+563	ending route guidance	Kończę prowadzenie. Proces zakończony z kodem zero.
+591	Very low battery charge	Bardzo niski poziom baterii. Grozi kernel panik.
+592	Power output is being limited.	Moc jest ograniczona. Tryb oszczędny, jak laptop na pięciu procentach.
+593	You might not be able to reach destination.	Możesz nie dojechać do celu. Bez gwarancji, jak w licencji em aj ti.

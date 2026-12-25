@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.14 (2026-12-25)
+
+**PL**
+- Lektor bez żartów: 19 komunikatów z OSM2Leaf `voice-pl.tsv` z dopiskami („Kontrol zet na drodze”, „Nul pojnter”, „kernel panik”…) ma w `zasoby/teksty/lektor-poprawki.tsv` zwykłą treść. Wersje z żartami są w `lektor-zarty.tsv` (`lektor.py nagraj … --teksty`). Piper w kreatorze też czyta teksty z poprawkami.
+
+**EN**
+- Voice without jokes: 19 prompts of OSM2Leaf `voice-pl.tsv` that carry jokes get plain text in `zasoby/teksty/lektor-poprawki.tsv`; the joke versions live in `lektor-zarty.tsv`. Piper in the wizard reads the corrected texts too.
+
 ## 0.6.13 (2026-12-25)
 
 **PL**

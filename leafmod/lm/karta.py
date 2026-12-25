@@ -454,7 +454,17 @@ def _lektor(img, log, en, paczka=PACZKA_PIPER):
     for f in ('GID/SBE00000.GID', 'TTS/TBE00000.TTS', 'VR/VBE00000.AGM'):
         K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::SPEECH/BE/' + f, os.path.join(w, os.path.basename(f))],
               log=log, env=env, opis='odczyt %s' % os.path.basename(f))
-    tsv = os.path.join(_ol(), 'skins', 'polish-ui', 'voice-pl.tsv')
+    tsv = os.path.join(w, 'teksty-pl.tsv')     # voice-pl.tsv z OSM2Leaf + poprawki leafmod (bez żartów)
+    wiersze = {}
+    for src in (os.path.join(_ol(), 'skins', 'polish-ui', 'voice-pl.tsv'), K.zasob('teksty', 'lektor-poprawki.tsv')):
+        for l in open(src, encoding='utf-8'):
+            f = l.rstrip('\n').split('\t')
+            if f[0].isdigit() and len(f) >= 3 and (f[2] or src.endswith('voice-pl.tsv')):
+                wiersze[int(f[0])] = f[:3] if src.endswith('voice-pl.tsv') else [f[0], wiersze.get(int(f[0]), f)[1], f[2]]
+    with open(tsv, 'w', encoding='utf-8') as fo:
+        fo.write('# sound\tenglish\tpolish\n')
+        for k in sorted(wiersze):
+            fo.write('\t'.join(wiersze[k]) + '\n')
     wavs = os.path.join(w, 'wavs')
     pdir = os.path.join(K.LEAF, 'lektory', paczka) if paczka and paczka != PACZKA_PIPER else None
     if pdir and not os.path.isdir(pdir):
