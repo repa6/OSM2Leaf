@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.16 (2026-12-25)
+
+**PL**
+- Wyszukiwarka POI z wybranych kategorii (łatka „poi”): lista ok. 50 kategorii w `zasoby/poi/kategorie.toml` (kody fabrycznej karty EU 2011, warunki OSM), wybór w kreatorze, w trybie zaawansowanym własny plik. `narzedzia/poi.py` wyciąga POI z OSM, `build_point.py` osm2clarion robi z nich POINT kraju na plikach roboczych zestawu map, leafmod wpisuje go do obrazu karty. Nowe w stosunku do osm2clarion: Żabka i sklepy osiedlowe, Action/Pepco, P+R, metro, przychodnie, warsztaty, salony, urzędy, kościoły, zabytki i inne.
+
+**EN**
+- POI search from picked categories (patch "poi"): about 50 categories in `zasoby/poi/kategorie.toml`, chosen in the wizard, or your own file. `narzedzia/poi.py` extracts them from OSM, osm2clarion's `build_point.py` writes the country's POINT file on the map set's work files, leafmod puts it on the card image.
+
 ## 0.6.15 (2026-12-25)
 
 **PL**

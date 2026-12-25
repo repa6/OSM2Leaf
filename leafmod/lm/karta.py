@@ -207,6 +207,7 @@ LATKI = [
     ('ikony', 'Ikony sieci na mapie (Orlen, BP, Biedronka, Żabka, IKEA, McDonald\'s...)', True),
     ('stacje', 'Stacje paliw zawsze widoczne na mapie', True),
     ('radary_canard', 'Fotoradary tylko z listy CANARD (zamiast wszystkich z OSM, wśród których są stare i niepewne)', False),
+    ('poi', 'Wyszukiwarka POI z wybranych kategorii (apteki, Żabka, Action…; potrzebny zestaw map zbudowany w leafmod)', False),
     ('znacznik', 'Leaf (widok z góry) jako znacznik auta', True),
     ('odblokowanie', 'Odblokowanie karty z menu (Ustawienia > Inne, zamiast formatu slotu A)', True),
     ('samoblokada', 'Samoblokada karty do auta (raz, w trybie aktualizacji z menu serwisowego)', True),
@@ -296,6 +297,8 @@ def menu_latki(plan, Z):
         lt['lektor'] = True
     if lt.get('ladowarki_menu'):
         lt['ladowarki_zlacza'] = wybor_zlaczy(lt.get('ladowarki_zlacza'))
+    if lt.get('poi'):
+        _kreator_poi(lt)
     if lt.get('znacznik'):
         lt['znacznik_kolor'] = ui.wybor_jednego('Znacznik auta:', [
             ('czarny', 'Leaf ZE0, czarny (duże reflektory, klapka ładowania, jasny obrys)'),
@@ -677,6 +680,83 @@ def _radary(img, log):
              opis='kontrola %s' % f)
 
 
+def _kategorie_poi(plik=None):
+    """[(id, kod, domyślnie, nazwa)] z pliku kategorii (narzedzia/poi.py --lista)"""
+    r = subprocess.run([sys.executable, K.narzedzie('poi.py'), '--lista', 'x', 'y'] +
+                       (['--kategorie', plik] if plik else []), capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit('plik kategorii POI: %s' % (r.stderr.strip() or r.stdout.strip()))
+    out = []
+    for l in r.stdout.splitlines():
+        i, k, d, n = l.split('\t', 3)
+        out.append((i, int(k), d == '1', n))
+    return out
+
+
+def _kreator_poi(lt):
+    plik = lt.get('poi_plik') or ''
+    if ui.tak_nie('Własny plik kategorii POI (tryb zaawansowany, format jak zasoby/poi/kategorie.toml)?', bool(plik)):
+        plik = ui.tekst('Ścieżka pliku .toml:', plik).strip()
+        if re.match(r'^[A-Za-z]:[\\/]', plik):          # ścieżka Windows -> WSL
+            plik = '/mnt/%s/%s' % (plik[0].lower(), plik[3:].replace('\\', '/'))
+        if not os.path.exists(plik):
+            ui.uwaga('nie ma pliku %s - zostają kategorie domyślne' % plik)
+            plik = ''
+    else:
+        plik = ''
+    lt['poi_plik'] = plik
+    kat = _kategorie_poi(plik or None)
+    byly = lt.get('poi_kategorie')
+    poz = [(i, '%s (kod %d)' % (n, k), (i in byly) if byly is not None else d) for i, k, d, n in kat]
+    lt['poi_kategorie'] = ui.wybor_wielu('Kategorie wyszukiwarki POI (lista w radiu: Cel > POI):', poz)
+
+
+def _poi(img, log, plan, lt):
+    """POINT kraju z wybranych kategorii: narzedzia/poi.py + build_point.py osm2clarion na plikach
+    roboczych zestawu map, wpisane do obrazu karty (fatedit + drstr_refresh)."""
+    from . import mapy
+    z = K.wczytaj_json(mapy.plik(plan['zestaw'])) if plan.get('zestaw') else None
+    if not z:
+        ui.uwaga('POI: plan nie ma zestawu map z leafmod - zostaje wyszukiwarka z karty')
+        return
+    work = os.path.join(K.PRACA, z['slug'])
+    prof = os.path.join(work, 'profiles', 'profil.toml')
+    tiles = [os.path.join(work, 'MAPAL001', c + '.DAT') for c in z['komorki']]
+    tiles = [t for t in tiles if os.path.exists(t)]
+    if not os.path.exists(prof) or not tiles:
+        ui.uwaga('POI: brak plików roboczych zestawu %s (%s) - zbuduj mapę jeszcze raz' % (z['slug'], work))
+        return
+    u = K.ustawienia()
+    repo = u['osm2clarion']
+    w = os.path.join(K.KARTY, 'tmp', 'poi')
+    shutil.rmtree(w, ignore_errors=True)
+    os.makedirs(w)
+    pois = os.path.join(w, 'pois.json')
+    env = dict(os.environ, PYTHONPATH=os.path.join(repo, 'tools'))
+    kat = lt.get('poi_kategorie')
+    K.run(['uv', 'run', 'python', K.narzedzie('poi.py'), mapy.pbf(mapy.kraj_z(z)), pois] +
+          (['--kategorie', lt['poi_plik']] if lt.get('poi_plik') else []) +
+          (['--tylko', ','.join(kat)] if kat else []), log=log, cwd=repo, env=env, opis='POI z OSM')
+    extra = []
+    if os.path.exists(os.path.join(work, 'icode', 'card.json')):
+        extra += ['--icode', os.path.join(work, 'icode')]
+    if os.path.exists(os.path.join(work, 'addr', 'street_ladders.json')):
+        extra += ['--streets', os.path.join(work, 'addr', 'street_ladders.json')]
+    out = os.path.join(w, 'point')
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'addr', 'build_point.py'), out,
+           '--profile', prof, '--card', u['baza'], '--pois', pois, *extra, '--tiles', *tiles],
+          log=log, cwd=repo, opis='wyszukiwarka POI (build_point)')
+    m = K.wczytaj_json(os.path.join(out, 'card.json'))
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'fatedit.py'), img, '--write',
+           *['%s=%s' % (p.replace('/', ':'), os.path.join(out, n)) for p, n in m['files'].items()]],
+          log=log, cwd=repo, opis='zapis POI na kartę')
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'drstr_refresh.py'), img,
+           *['%s=%d' % e for e in sorted(m['index'].items())]], log=log, cwd=repo, opis='indeks plików karty')
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'point_resolve.py'), img, '--only',
+           os.path.basename(next(iter(m['index'])).split(':')[1])], log=log, cwd=repo, check=False,
+          opis='kontrola POI')
+
+
 def _ladowarki(img, log, zlacza):
     """\\SystemSD\\WBLAD.BIN: katalog stacji (EIPA + Elocity) dla ekranu ładowarek. Dane pobierane raz dziennie
     do leafmod-dane/ladowarki; bez internetu zostaje ostatni pobrany katalog."""
@@ -887,6 +967,9 @@ def zbuduj(plan):
     if lt.get('radary_canard'):
         ui.naglowek('fotoradary tylko z CANARD')
         _radary(dst, log)
+    if lt.get('poi'):
+        ui.naglowek('wyszukiwarka POI: %d kategorii' % len(lt.get('poi_kategorie') or []))
+        _poi(dst, log, plan, lt)
     if lt.get('znacznik'):
         ui.naglowek('znacznik auta: Leaf (%s)' % lt.get('znacznik_kolor', 'czarny'))
         _znacznik(dst, log, lt.get('znacznik_kolor', 'czarny'))

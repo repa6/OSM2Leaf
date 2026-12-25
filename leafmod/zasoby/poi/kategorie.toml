@@ -1,0 +1,376 @@
+# Kategorie wyszukiwarki POI na karcie (leafmod: narzedzia/poi.py, kreator: łatka "poi").
+#
+# Każda [[kategoria]]:
+#   id        krótka nazwa (plan pamięta wybór po id)
+#   nazwa     opis w kreatorze
+#   kod       kategoria karty (kody z fabrycznej karty EU 2011, QSD-309)
+#   osm       obiekty OSM: lista warunków "klucz=wartość" (wartości po |), wystarczy jeden;
+#             warunek może mieć kilka par po przecinku - wtedy muszą być spełnione wszystkie
+#   bez       (opcjonalnie) warunki, które wykluczają obiekt
+#   pod       (opcjonalnie) podkategoria: "kuchnia" (restauracje), "sieci_hoteli", "paliwo"
+#             (marki stacji), albo liczba
+#   marka     true: obiekt bez name= dostaje nazwę z brand= / operator=
+#   domyslnie true: zaznaczone w kreatorze
+#
+# Obiekt trafia do pierwszej kategorii z listy, której warunki spełnia. Własny plik w tym
+# formacie (np. ~/leaf/leafmod-dane/poi.toml) można wskazać w kreatorze (tryb zaawansowany).
+
+[[kategoria]]
+id = "paliwo"
+nazwa = "Stacje paliw (z markami: Orlen, BP, Shell…)"
+kod = 2
+osm = ["amenity=fuel"]
+pod = "paliwo"
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "restauracje"
+nazwa = "Restauracje i kawiarnie (z rodzajem kuchni)"
+kod = 6
+osm = ["amenity=restaurant|cafe"]
+pod = "kuchnia"
+domyslnie = true
+
+[[kategoria]]
+id = "fastfood"
+nazwa = "Fast food"
+kod = 6
+osm = ["amenity=fast_food"]
+pod = 906
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "hotele"
+nazwa = "Hotele, pensjonaty, hostele"
+kod = 5
+osm = ["tourism=hotel|guest_house|hostel|motel"]
+pod = "sieci_hoteli"
+domyslnie = true
+
+[[kategoria]]
+id = "szpitale"
+nazwa = "Szpitale"
+kod = 11
+osm = ["amenity=hospital", "healthcare=hospital"]
+domyslnie = true
+
+[[kategoria]]
+id = "apteki"
+nazwa = "Apteki"
+kod = 72
+osm = ["amenity=pharmacy", "healthcare=pharmacy"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "przychodnie"
+nazwa = "Przychodnie i lekarze"
+kod = 70
+osm = ["amenity=clinic|doctors", "healthcare=clinic|doctor"]
+domyslnie = false
+
+[[kategoria]]
+id = "mop"
+nazwa = "Miejsca obsługi podróżnych"
+kod = 30
+osm = ["highway=rest_area|services"]
+domyslnie = true
+
+[[kategoria]]
+id = "supermarkety"
+nazwa = "Supermarkety (Biedronka, Lidl, Kaufland…)"
+kod = 35
+osm = ["shop=supermarket"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "spozywcze"
+nazwa = "Sklepy spożywcze i osiedlowe (Żabka, Lewiatan…)"
+kod = 35
+osm = ["shop=convenience"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "dyskonty"
+nazwa = "Sklepy wielobranżowe (Action, Pepco, KiK…)"
+kod = 35
+osm = ["shop=variety_store|discount"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "centra"
+nazwa = "Centra handlowe"
+kod = 20
+osm = ["shop=mall"]
+domyslnie = true
+
+[[kategoria]]
+id = "banki"
+nazwa = "Banki"
+kod = 14
+osm = ["amenity=bank"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "bankomaty"
+nazwa = "Bankomaty"
+kod = 34
+osm = ["amenity=atm"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "poczta"
+nazwa = "Poczta"
+kod = 71
+osm = ["amenity=post_office"]
+marka = true
+domyslnie = true
+
+[[kategoria]]
+id = "policja"
+nazwa = "Policja"
+kod = 12
+osm = ["amenity=police"]
+domyslnie = true
+
+[[kategoria]]
+id = "dworce"
+nazwa = "Dworce kolejowe"
+kod = 24
+osm = ["railway=station"]
+bez = ["station=subway|light_rail"]
+domyslnie = true
+
+[[kategoria]]
+id = "metro"
+nazwa = "Stacje metra"
+kod = 38
+osm = ["railway=station,station=subway"]
+domyslnie = false
+
+[[kategoria]]
+id = "autobusy"
+nazwa = "Dworce autobusowe"
+kod = 26
+osm = ["amenity=bus_station"]
+domyslnie = true
+
+[[kategoria]]
+id = "lotniska"
+nazwa = "Lotniska"
+kod = 25
+osm = ["aeroway=aerodrome,aerodrome:type=international|regional|public", "aeroway=aerodrome,iata=*"]
+domyslnie = false
+
+[[kategoria]]
+id = "kina"
+nazwa = "Kina"
+kod = 47
+osm = ["amenity=cinema"]
+domyslnie = true
+
+[[kategoria]]
+id = "teatry"
+nazwa = "Teatry i sale koncertowe"
+kod = 9
+osm = ["amenity=theatre|arts_centre"]
+domyslnie = true
+
+[[kategoria]]
+id = "muzea"
+nazwa = "Muzea"
+kod = 8
+osm = ["tourism=museum"]
+domyslnie = true
+
+[[kategoria]]
+id = "puby"
+nazwa = "Puby i bary"
+kod = 69
+osm = ["amenity=pub|bar"]
+domyslnie = true
+
+[[kategoria]]
+id = "kluby"
+nazwa = "Kluby nocne"
+kod = 49
+osm = ["amenity=nightclub"]
+domyslnie = false
+
+[[kategoria]]
+id = "pr"
+nazwa = "Parkingi P+R"
+kod = 28
+osm = ["amenity=parking,park_ride=yes|bus|train|tram"]
+domyslnie = false
+
+[[kategoria]]
+id = "parkingi"
+nazwa = "Parkingi (tylko nazwane)"
+kod = 4
+osm = ["amenity=parking"]
+domyslnie = false
+
+[[kategoria]]
+id = "warsztaty"
+nazwa = "Warsztaty samochodowe i wulkanizacja"
+kod = 55
+osm = ["shop=car_repair|tyres"]
+marka = true
+domyslnie = false
+
+[[kategoria]]
+id = "dealerzy"
+nazwa = "Salony samochodowe"
+kod = 43
+osm = ["shop=car"]
+marka = true
+domyslnie = false
+
+[[kategoria]]
+id = "wypozyczalnie"
+nazwa = "Wypożyczalnie samochodów"
+kod = 3
+osm = ["amenity=car_rental"]
+marka = true
+domyslnie = false
+
+[[kategoria]]
+id = "urzedy"
+nazwa = "Urzędy miast i gmin"
+kod = 13
+osm = ["amenity=townhall"]
+domyslnie = false
+
+[[kategoria]]
+id = "sady"
+nazwa = "Sądy"
+kod = 39
+osm = ["amenity=courthouse"]
+domyslnie = false
+
+[[kategoria]]
+id = "ambasady"
+nazwa = "Ambasady i konsulaty"
+kod = 74
+osm = ["office=diplomatic", "amenity=embassy"]
+domyslnie = false
+
+[[kategoria]]
+id = "szkoly"
+nazwa = "Szkoły"
+kod = 51
+osm = ["amenity=school"]
+domyslnie = false
+
+[[kategoria]]
+id = "uczelnie"
+nazwa = "Uczelnie"
+kod = 22
+osm = ["amenity=university|college"]
+domyslnie = false
+
+[[kategoria]]
+id = "koscioly"
+nazwa = "Kościoły i miejsca kultu"
+kod = 73
+osm = ["amenity=place_of_worship"]
+domyslnie = false
+
+[[kategoria]]
+id = "zabytki"
+nazwa = "Zamki i zabytki"
+kod = 41
+osm = ["historic=castle|monument|memorial|ruins|manor|monastery"]
+domyslnie = false
+
+[[kategoria]]
+id = "atrakcje"
+nazwa = "Atrakcje turystyczne i punkty widokowe"
+kod = 21
+osm = ["tourism=attraction|viewpoint|zoo|aquarium"]
+domyslnie = false
+
+[[kategoria]]
+id = "informacja"
+nazwa = "Informacja turystyczna"
+kod = 7
+osm = ["tourism=information,information=office"]
+domyslnie = false
+
+[[kategoria]]
+id = "parki_rozrywki"
+nazwa = "Parki rozrywki i wodne"
+kod = 40
+osm = ["tourism=theme_park", "leisure=water_park"]
+domyslnie = false
+
+[[kategoria]]
+id = "parki"
+nazwa = "Parki"
+kod = 19
+osm = ["leisure=park"]
+domyslnie = false
+
+[[kategoria]]
+id = "sport"
+nazwa = "Obiekty sportowe i baseny"
+kod = 50
+osm = ["leisure=sports_centre|swimming_pool|stadium"]
+domyslnie = false
+
+[[kategoria]]
+id = "kregle"
+nazwa = "Kręgielnie"
+kod = 45
+osm = ["leisure=bowling_alley"]
+domyslnie = false
+
+[[kategoria]]
+id = "lodowiska"
+nazwa = "Lodowiska"
+kod = 48
+osm = ["leisure=ice_rink"]
+domyslnie = false
+
+[[kategoria]]
+id = "golf"
+nazwa = "Pola golfowe"
+kod = 33
+osm = ["leisure=golf_course"]
+domyslnie = false
+
+[[kategoria]]
+id = "narty"
+nazwa = "Stoki narciarskie"
+kod = 44
+osm = ["landuse=winter_sports"]
+domyslnie = false
+
+[[kategoria]]
+id = "kasyna"
+nazwa = "Kasyna"
+kod = 46
+osm = ["amenity=casino"]
+domyslnie = false
+
+[[kategoria]]
+id = "przystanie"
+nazwa = "Przystanie i mariny"
+kod = 37
+osm = ["leisure=marina"]
+domyslnie = false
+
+[[kategoria]]
+id = "promy"
+nazwa = "Przeprawy promowe"
+kod = 15
+osm = ["amenity=ferry_terminal"]
+domyslnie = false
