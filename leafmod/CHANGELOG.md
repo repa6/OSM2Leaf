@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.15 (2026-12-25)
+
+**PL**
+- Budowa mapy całej Polski: nowy osm2clarion przebudowuje drzewo obszarów ([addr.tree]) i odmawia budowy bez kroku „ev”, który na kartach .181 się nie udaje (COORD001). Zapasowy profil bez ev usuwa teraz też [addr.tree] i wznawia budowę od kroku „icode” (adresy na fabrycznym podziale na gminy, ulice z OSM).
+
+**EN**
+- Whole-Poland map build: current osm2clarion rewrites the area tree ([addr.tree]) and refuses to build without the "ev" step, which fails on .181 cards (COORD001). The fallback profile without ev now drops [addr.tree] too and resumes from the "icode" step.
+
 ## 0.6.14 (2026-12-25)
 
 **PL**

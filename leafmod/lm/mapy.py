@@ -380,6 +380,9 @@ def _profil(z, ev=True):
     txt = re.sub(r'(?m)^name = "poland"', 'name = "leafmod-%s"' % z['slug'], txt)
     if not ev:
         txt = re.sub(r'(?m)^ev = true', 'ev = false', txt)
+        # z [addr.tree] osm2clarion wymaga ev (pliki stacji nazywają wiersze drzewa obszarów),
+        # a ev nie działa na kartach .181 - bez ev karta zostaje przy fabrycznym drzewie obszarów
+        txt = re.sub(r'(?ms)^\[addr\.tree\]\n.*?(?=^\[(?!addr\.tree)|\Z)', '', txt)
     dst = os.path.join(K.ZESTAWY, z['slug'], 'profil.toml' if ev else 'profil-bez-ev.toml')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with open(dst, 'w', encoding='utf-8') as f:
@@ -451,10 +454,13 @@ def zbuduj(z, aktualizuj=False):
     kroki = _kroki(prof, repo)
     kod, tail = K.run(cmd, log=log, cwd=repo, check=False, opis='budowa mapy', postep=_krok_postep(kroki))
     if kod and _ostatni_krok(tail) == 'ev' and kraj_z(z)['iso2'] == 'PL':
-        ui.uwaga('krok "ev" (stacje ładowania) się nie udał - znany problem kart .181 (COORD001). '
-                 'Kontynuuję bez stacji ładowania z OSM.')
         prof2 = _profil(z, ev=False)
-        cmd2 = [c if c != prof else prof2 for c in cmd] + ['--from', 'ev']
+        drzewo = '[addr.tree]' in open(prof, encoding='utf-8').read()
+        ui.uwaga('krok "ev" (stacje ładowania) się nie udał - znany problem kart .181 (COORD001). '
+                 'Kontynuuję bez stacji ładowania z OSM' +
+                 (' i bez nowego drzewa obszarów (osm2clarion wymaga do niego ev): wyszukiwanie adresów '
+                  'zostaje przy fabrycznym podziale na gminy, ulice są nowe. Od kroku "icode".' if drzewo else '.'))
+        cmd2 = [c if c != prof else prof2 for c in cmd] + ['--from', 'icode' if drzewo else 'ev']
         kod, tail = K.run(cmd2, log=log, cwd=repo, check=False, opis='budowa mapy (bez stacji ładowania)',
                           postep=_krok_postep(kroki))
     if kod:
