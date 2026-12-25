@@ -13,6 +13,10 @@ Konfiguracja (packages/leaf_alerty.yaml):
 Usługi:  leaf_alerty.wyslij (tytul, tekst, poziom info|uwaga|alarm, waznosc_min, sekundy, id)
          leaf_alerty.usun   (id – bez id: wszystkie)
 Encje:   button.leaf_testowy_alert, sensor.leaf_alerty_aktywne, sensor.leaf_alerty_ostatnie_odpytanie
+         akumulator 12 V (z zapytań auta, pole a=): sensor.leaf_12v_napiecie, sensor.leaf_12v_przed_ready
+         (raz na uruchomienie - trend starzenia), sensor.leaf_12v_szczyt_ladowania, sensor.leaf_12v_stan
+Zdarzenia: leaf_alert_pokazany, leaf_12v_start (przed_ready, szczyt, uruchomienie),
+         leaf_12v_alarm (alarm, napiecie) - auto pokazało już ostrzeżenie samo, to do powiadomień w HA
 """
 from __future__ import annotations
 
@@ -36,6 +40,8 @@ _LOGGER = logging.getLogger(__name__)
 DOMAIN = "leaf_alerty"
 SYGNAL = "leaf_alerty_zmiana"
 ZDARZENIE_POKAZANY = "leaf_alert_pokazany"
+ZDARZENIE_12V_START = "leaf_12v_start"
+ZDARZENIE_12V_ALARM = "leaf_12v_alarm"
 
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
@@ -66,18 +72,22 @@ class Alerty:
         self.doreczone: list[dict] = []
         self.ostatnie_odpytanie: float | None = None
         self.odpytan = 0
+        self.aku: dict = {}              # ostatnie dane 12 V z auta
+        self.starty: list[dict] = []     # napięcie przed READY z kolejnych uruchomień
 
     async def wczytaj(self) -> None:
         d = await self.store.async_load() or {}
         self.aktywne = d.get("aktywne", {})
         self.doreczone = d.get("doreczone", [])[-10:]
         self.ostatnie_odpytanie = d.get("ostatnie_odpytanie")
+        self.aku = d.get("aku", {})
+        self.starty = d.get("starty", [])[-30:]
         self._wygas()
 
     def _zapisz(self) -> None:
         self.store.async_delay_save(lambda: {
             "aktywne": self.aktywne, "doreczone": self.doreczone[-10:],
-            "ostatnie_odpytanie": self.ostatnie_odpytanie}, 5)
+            "ostatnie_odpytanie": self.ostatnie_odpytanie, "aku": self.aku, "starty": self.starty[-30:]}, 5)
         async_dispatcher_send(self.hass, SYGNAL)
 
     def _wygas(self) -> None:
@@ -114,9 +124,35 @@ class Alerty:
             if a:
                 self.doreczone.append({"id": aid, "tytul": a["tytul"], "pokazany": teraz})
                 self.hass.bus.async_fire(ZDARZENIE_POKAZANY, {"id": aid, "tytul": a["tytul"]})
+        if z.aku:
+            self._akumulator(z, teraz)
         self._wygas()
         self._zapisz()
         return sorted(self.aktywne.values(), key=lambda a: (-P.POZIOMY[a["poziom"]], a["utworzony"]))
+
+
+    def _akumulator(self, z: P.Zapytanie, teraz: float) -> None:
+        d = P.akumulator(z.aku)
+        nowe = z.uruchomienie != self.aku.get("uruchomienie")
+        stare_alarmy = [] if nowe else self.aku.get("alarmy", [])
+        self.aku = {**d, "uruchomienie": z.uruchomienie, "czas": teraz,
+                    "start_zapisany": False if nowe else self.aku.get("start_zapisany", False)}
+        if d["przed_ready"] and d["szczyt"] and not self.aku["start_zapisany"]:
+            # przed READY znane od razu; szczyt rośnie w pierwszych sekundach READY - wystarczy pierwszy odczyt
+            self.aku["start_zapisany"] = True
+            self.starty.append({"czas": teraz, "uruchomienie": z.uruchomienie,
+                                "przed_ready": d["przed_ready"], "szczyt": d["szczyt"]})
+            self.starty = self.starty[-30:]
+            self.hass.bus.async_fire(ZDARZENIE_12V_START, {"przed_ready": d["przed_ready"], "szczyt": d["szczyt"],
+                                                          "uruchomienie": z.uruchomienie})
+        for a in d["alarmy"]:
+            if a not in stare_alarmy:
+                v = d["przed_ready"] if "na starcie" in a else d["szczyt"] if "nie ładuje" in a else d["teraz"]
+                self.hass.bus.async_fire(ZDARZENIE_12V_ALARM, {"alarm": a, "napiecie": v})
+
+    def srednia_startow(self, ile: int = 5) -> float | None:
+        v = [s["przed_ready"] for s in self.starty[-ile:]]
+        return round(sum(v) / len(v), 2) if v else None
 
 
 class AlertyView(HomeAssistantView):

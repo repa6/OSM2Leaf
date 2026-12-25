@@ -849,6 +849,7 @@ def _doom(img, log):
 
 
 ALERTY_JSON = os.path.join(K.DANE, 'alerty.json')
+AKU12_CFG = os.path.join(K.DANE, 'wb12v.cfg')
 
 
 def _menu_ladowarek(zd):
@@ -912,6 +913,14 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
             f.write(','.join('0x%x' % x for x in p) + '\r\n')
         put += ['WBBAT.DLL=%s' % K.zasob('dll', 'wb_leafspy.dll'), 'WBBAT.TXT=%s' % txt]
         co.append('ekran baterii po starcie')
+        # akumulator 12 V: ostrzeżenia pokazuje wb_alerty (pasek u góry) - bez alertów z HA działa
+        # sam, bez wba.cfg (tylko lokalne). Progi: leafmod-dane/wb12v.cfg (opcjonalnie, inaczej domyślne).
+        if not alerty:
+            put += ['WBALERT.DLL=%s' % K.zasob('dll', 'wb_alerty.dll')]
+            co.append('ostrzeżenia 12 V')
+        if os.path.exists(AKU12_CFG):
+            put += ['WB12V.CFG=%s' % AKU12_CFG]
+            co.append('progi 12 V z %s' % os.path.basename(AKU12_CFG))
     args = []
     for p in put:
         args += ['--put', p]

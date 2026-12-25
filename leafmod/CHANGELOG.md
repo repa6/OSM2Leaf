@@ -1,5 +1,17 @@
 # Historia zmian / Changelog
 
+## 0.6.19 (2026-12-25)
+
+**PL**
+- Akumulator 12 V: druga karta ekranu baterii („12 V”) – napięcie z ramki `0x625` (bajt 2, 1/16 V), stan ładowania z DC-DC (READY z `0x50a`), napięcie przed READY i szczyt ładowania, wykres od startu, słupki z ostatnich startów (`WB12V.TXT`). Logika w `zrodla/aku12.h`, sprawdzana na PC na zapisie sondy (`narzedzia/aku12_test.c`).
+- Ostrzeżenia 12 V (słaby/rozładowany przed READY, DC-DC nie ładuje, za niskie w READY, przepięcie) na pasku `wbalert.dll`, także bez HA; progi w `leafmod-dane/wb12v.cfg` (wzór `zasoby/wb12v.cfg.przyklad`).
+- `leaf_alerty` 1.1.0: dane 12 V w zapytaniu auta (`a=`), encje `sensor.leaf_12v_*`, zdarzenia `leaf_12v_start`/`leaf_12v_alarm`, przykładowe automatyzacje. Auto ze starą integracją przechodzi na zapytania bez `a=`.
+
+**EN**
+- 12 V battery: second battery screen tab (“12 V”) – voltage from frame `0x625` (byte 2, 1/16 V), DC-DC charging state (READY from `0x50a`), voltage before READY and peak, chart since start, recent starts (`WB12V.TXT`).
+- 12 V warnings on the `wbalert.dll` bar, also without HA; thresholds in `leafmod-dane/wb12v.cfg`.
+- `leaf_alerty` 1.1.0: 12 V data in the car's request (`a=`), `sensor.leaf_12v_*` entities, `leaf_12v_start`/`leaf_12v_alarm` events.
+
 ## 0.6.18 (2026-12-25)
 
 **PL**

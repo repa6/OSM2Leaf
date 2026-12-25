@@ -4,8 +4,11 @@ Auto (wb_alerty.dll w nawigacji) odpytuje HA po gołym HTTP przez modem TCU (w s
 nie ma TLS), więc każde zapytanie i odpowiedź są chronione ChaCha20-Poly1305 (RFC 8439)
 wspólnym kluczem 32 B:
 
-  zapytanie:  GET <ścieżka>?v=1&n=<nonce 24 hex>&s=<pokazane id, po przecinku>&m=<tag 32 hex>
-              m = tag AEAD(klucz, nonce=n, tekst=b"", aad=b"LA1q|" + n_hex + b"|" + s)
+  zapytanie:  GET <ścieżka>?v=1&n=<nonce 24 hex>&s=<pokazane id, po przecinku>[&a=<8 hex>]&m=<tag 32 hex>
+              m = tag AEAD(klucz, nonce=n, tekst=b"", aad=b"LA1q|" + n_hex + b"|" + s [+ b"|a=" + a])
+              a (opcjonalne) = akumulator 12 V z auta: bajty napięcie przed READY, szczyt w READY,
+              teraz (każde w 1/16 V, 0 = brak), stan<<4 | alarmy (patrz akumulator()).
+              Bajty 0-3 nonce to licznik uruchomień radia (little endian).
               (uwierzytelnia auto; obcy dostają 404, jakby adresu nie było)
   odpowiedź:  200 application/octet-stream: nonce_serwera(12) || szyfrogram || tag(16)
               AEAD(klucz, nonce_serwera, treść, aad=b"LA1r|" + nonce_auta) – wiąże z zapytaniem
@@ -33,6 +36,26 @@ MAKS_TEKST = 90
 class Zapytanie:
     nonce: bytes
     pokazane: list[str]
+    aku: str | None = None
+
+    @property
+    def uruchomienie(self) -> int:
+        return int.from_bytes(self.nonce[:4], "little")
+
+
+STANY_12V = {0: "brak danych", 1: "bez ładowania", 2: "ładowanie", 3: "podtrzymanie", 4: "za niskie", 5: "przepięcie"}
+ALARMY_12V = {1: "słaby na starcie", 2: "rozładowany na starcie", 4: "przetwornica nie ładuje", 8: "za niskie w READY"}
+
+
+def akumulator(a: str) -> dict:
+    """8 hex z auta -> napięcia w V (None = brak), stan i alarmy."""
+    b = bytes.fromhex(a)
+    v = lambda x: round(x / 16, 2) if x else None
+    alarmy = [t for bit, t in ALARMY_12V.items() if b[3] & bit]
+    stan = STANY_12V.get(b[3] >> 4, "brak danych")
+    if stan == "przepięcie":
+        alarmy.append("przepięcie")
+    return {"przed_ready": v(b[0]), "szczyt": v(b[1]), "teraz": v(b[2]), "stan": stan, "alarmy": alarmy}
 
 
 def klucz_z_hex(hx: str) -> bytes:
@@ -51,12 +74,13 @@ def sprawdz_zapytanie(klucz: bytes, q: dict) -> Zapytanie | None:
         s = q.get("s", "")
         m = bytes.fromhex(q.get("m", ""))
         n = bytes.fromhex(n_hex)
-        if len(n) != 12 or len(m) != 16 or len(s) > 200:
+        a = q.get("a")
+        if len(n) != 12 or len(m) != 16 or len(s) > 200 or (a is not None and not re.fullmatch(r"[0-9a-f]{8}", a)):
             return None
-        aad = b"LA1q|" + n_hex.encode() + b"|" + s.encode()
+        aad = b"LA1q|" + n_hex.encode() + b"|" + s.encode() + (b"|a=" + a.encode() if a is not None else b"")
         ChaCha20Poly1305(klucz).decrypt(n, m, aad)        # pusty tekst: sprawdza sam tag
         ids = [x for x in s.split(",") if x and ID_RE.match(x)]
-        return Zapytanie(n, ids)
+        return Zapytanie(n, ids, a)
     except Exception:          # zły hex, zły tag – wszystko to samo: nie wpuszczamy
         return None
 

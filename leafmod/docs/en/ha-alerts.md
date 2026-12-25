@@ -83,6 +83,17 @@ wizard writes the settings to the card as `WBA.CFG`.
 
 Log in the unit: `wba.log` on the card, without the key or alert texts.
 
+## 12 V battery
+
+From integration version 1.1.0 the car adds the 12 V battery data to its request (field `a=`,
+covered by the tag): voltage before READY, peak charging voltage, current voltage, state and alarms.
+Entities: `sensor.leaf_12v_napiecie`, `sensor.leaf_12v_przed_ready` (once per start; attributes
+`srednia_5`, `srednia_poprzednich_5`, `starty`), `sensor.leaf_12v_szczyt_ladowania`,
+`sensor.leaf_12v_stan`. Events: `leaf_12v_start`, `leaf_12v_alarm`. Example automations are in
+`ha/packages/leaf_alerty.yaml.przyklad`; thresholds: [12 V battery](battery-12v.md).
+Restart HA after updating the integration. An old integration answers 404 to a request with `a=`;
+the car then carries on without the 12 V data until the next start.
+
 ## Modem and data use
 
 If a connection already exists (e.g. the navigation is downloading an OCW channel), the program uses it.

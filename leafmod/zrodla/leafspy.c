@@ -9,6 +9,10 @@
  * Rejestrator: co sekundę zmienione rekordy do \SystemSD\WB_CAN.TXT (jak wb_canlog.dll).
  * Ekran: własna płaszczyzna P8 (RGB565 800x480, dwa bufory), na wierzchu (DPPR), przywracana
  * po zamknięciu. P2..P7 nietknięte.
+ * Druga karta ekranu "12 V": akumulator 12 V z ramki 0x625 (aku12.h) - napięcie, stan ładowania
+ * z DC-DC, wykres od startu, ostatnie starty (\SystemSD\WB12V.TXT). Progi: \SystemSD\wb12v.cfg.
+ * Ostrzeżenia idą do wb_alerty (pasek u góry ekranu) przez zdarzenie WB12V_ALERT (SetEventData),
+ * bieżące dane dla HA przez WB12V_DANE.
  */
 #include "ce.h"
 #include "fonts.h"
@@ -17,8 +21,10 @@ IMPORT(GetTickCount); IMPORT(GlobalMemoryStatus); IMPORT(CreateFileW); IMPORT(Wr
 IMPORT(GetLocalTime); IMPORT(AllocPhysMem); IMPORT(VirtualProtect); IMPORT(LoadLibraryW); IMPORT(GetProcAddressW);
 IMPORT(ReadFile); IMPORT(CreateEventW); IMPORT(EventModify); IMPORT(WaitForSingleObject); IMPORT(CeSetThreadPriority);
 IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(CallWindowProcW); IMPORT(GetLastError); IMPORT(FreeLibraryAndExitThread);
+IMPORT(SetEventData);
 
 #include "selfcfg.h"
+#include "aku12.h"
 
 /* ---------------- stałe ---------------- */
 #define W 800
@@ -83,6 +89,11 @@ struct vals {
 };
 static struct vals V;
 static int trip_gid0 = -1, trip_odo0 = -1;
+static aku_t A;                          /* akumulator 12 V */
+static volatile u32 g_strona;            /* 0 bateria, 1 akumulator 12 V */
+#define NSTART 10
+static short st_v[NSTART]; static int st_n;   /* napięcie na starcie z poprzednich uruchomień (cV) */
+static u32 g_ev12a, g_ev12d, g_seq12; static int g_hist_zap, g_stan12 = -1;
 /* moc z 0x260 bajty 2-3: P[kW] ~ ((raw >> 4) - 400) * 0.162. Kalibracja wstępna z jazdy 21.12:
  * 400 (0x1900) na postoju, maks. 925 = ~85 kW (Leaf ZE0: 80 kW), całka zgodna ze spadkiem 15 GID. */
 #define P_ZERO 400
@@ -99,6 +110,7 @@ static u32 p_last_t;
 static int whex(char *d, u32 v, int n) { const char *h = "0123456789abcdef"; for (int i = 0; i < n; i++) d[i] = h[(v >> (4 * (n - 1 - i))) & 15]; return n; }
 static int wdec(char *d, int v) { char t[12]; int n = 0, neg = v < 0; if (neg) v = -v; do { t[n++] = '0' + v % 10; v /= 10; } while (v); int k = 0; if (neg) d[k++] = '-'; for (int i = 0; i < n; i++) d[k++] = t[n - 1 - i]; return k; }
 static int scpy(char *d, const char *s) { int n = 0; while (s[n]) { d[n] = s[n]; n++; } return n; }
+static int sncmp(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) if (a[i] != b[i]) return 1; return 0; }
 /* liczba z 1 lub 2 miejscami po przecinku: v = wartość * 10^dec */
 static int wfix(char *d, int v, int dec)
 {
@@ -162,6 +174,10 @@ static void read_table(u32 now, u32 t0, int full)
     if ((d = recdata(0x510))) { V.ok510 = 1; V.klima100 = ((d[3] >> 1) & 0x3f) * 25; V.klima_on = (d[3] >> 7) & 1; V.out10 = d[7] * 5 - 400; }
     if ((d = recdata(0x260))) { V.ok260 = 1; V.avail = d[0]; V.regen = d[1]; V.motor_raw = (d[2] << 8) | d[3]; }
     if ((d = recdata(0x5c5))) { V.ok5c5 = 1; V.odo = (d[1] << 16) | (d[2] << 8) | d[3]; }
+    {
+        const unsigned char *a = recdata(0x625), *r = recdata(0x50a);
+        aku_krok(&A, now, a ? a[2] : -1, r ? (r[0] >> 7) & 1 : -1);
+    }
     if (V.ok5b3 && trip_gid0 < 0) trip_gid0 = V.gids;
     if (V.ok5c5 && trip_odo0 < 0) trip_odo0 = V.odo;
 }
@@ -230,12 +246,22 @@ static void tile(int x, int y, int w, int h, const char *label, const char *val,
     if (unit) text(&f15, e + 6, y + 36, unit, C_GREY, C_BLACK);
 }
 
-static void render(void)
+/* karty w nagłówku: BATERIA | 12 V (dotyk przełącza) */
+static int tab_x[3];
+static void naglowek(void)
 {
-    char b[64], c[64]; int n;
-    fill(0, 0, W, H, C_BLACK);
-    /* nagłówek */
-    text(&f22b, 18, 14, "BATERIA", C_CYAN, C_BLACK);
+    static const char *T[2] = { "BATERIA", "12 V" };
+    int x = 18;
+    for (int i = 0; i < 2; i++) {
+        int w = twidth(&f22b, T[i]);
+        tab_x[i] = x - 10;
+        int on = (int)g_strona == i;
+        text(&f22b, x, 14, T[i], on ? C_CYAN : C_GREY, C_BLACK);
+        if (on) fill(x, 44, w, 3, C_CYAN);
+        x += w + 28;
+        if (!i) fill(x - 15, 16, 2, 24, C_LINE);
+    }
+    tab_x[2] = x - 10;
     {
         char s1[16], s2[16], s3[16]; int n1, n2, n3;
         n1 = wdec(s1, V.soh); s1[n1++] = '%'; s1[n1] = 0;
@@ -244,15 +270,29 @@ static void render(void)
         const char *a1 = V.ok5b3 ? s1 : "—", *a2 = V.ok5b3 ? s2 : "—", *a3 = V.ok510 ? s3 : "—";
         int tw = twidth(&f20m, "SOH ") + twidth(&f20m, a1) + 18 + twidth(&f20m, "PASKI ") + twidth(&f20m, a2) + 18
                + twidth(&f20m, "ZEWN ") + twidth(&f20m, a3);
-        int x = ZX - 18 - tw;
+        int x = ZX - 18 - tw; if (x < tab_x[2] + 10) x = tab_x[2] + 10;
         x = text(&f20m, x, 16, "SOH ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a1, C_TEXT, C_BLACK) + 18;
         x = text(&f20m, x, 16, "PASKI ", C_GREY, C_BLACK); x = text(&f20m, x, 16, a2, C_TEXT, C_BLACK) + 18;
         x = text(&f20m, x, 16, "ZEWN ", C_GREY, C_BLACK); text(&f20m, x, 16, a3, C_TEXT, C_BLACK);
     }
-    int x;
     frame(ZX, ZY, 128, 38, 2, C_GREY);
     text(&f20m, ZX + (128 - twidth(&f20m, "Zamknij")) / 2, ZY + 6, "Zamknij", C_GREY, C_BLACK);
     fill(18, 50, W - 36, 2, C_LINE);
+}
+
+static void render_bat(void);
+static void render_12v(void);
+static void render(void)
+{
+    fill(0, 0, W, H, C_BLACK);
+    naglowek();
+    if (g_strona) render_12v(); else render_bat();
+    if (!g_tab) text(&f13, 18, 462, "BRAK TABELI CAN", C_RED2, C_BLACK);
+}
+
+static void render_bat(void)
+{
+    char b[64], c[64]; int n, x;
 
     /* SoC, GID, kWh */
     int maxg = V.soh ? GID_NEW * V.soh / 100 : GID_NEW;
@@ -339,8 +379,105 @@ static void render(void)
             text(&f13, bx + bw - twidth(&f13, c), 374, c, C_DIM, C_BLACK);
         }
     }
+}
 
-    if (!g_tab) text(&f13, 18, 462, "BRAK TABELI CAN", C_RED2, C_BLACK);
+/* ---------------- ekran 12 V ---------------- */
+static void sset(char *d, const char *s) { d[scpy(d, s)] = 0; }
+static int wv(char *d, int cv, int dec) { int n = wfix(d, dec == 1 ? (cv + 5) / 10 : cv, dec); n += scpy(d + n, " V"); d[n] = 0; return n; }
+static u16 kol_start(int v) { return !v ? C_DIM : v < A.c.start_alarm ? C_RED2 : v < A.c.start_uwaga ? C_AMBER : C_TEXT; }
+static void render_12v(void)
+{
+    char b[64]; int n, x;
+    static const char *SN[6] = { "BRAK DANYCH", "BEZ ŁADOWANIA", "ŁADOWANIE", "PODTRZYMANIE", "ZA NISKIE", "PRZEPIĘCIE" };
+    static const char *SO[6] = { "brak ramki 0x625 z CAN", "przetwornica DC-DC nie pracuje (przed READY)",
+        "przetwornica DC-DC ładuje akumulator", "naładowany, DC-DC trzyma napięcie",
+        "DC-DC nie nadąża albo nie ładuje", "napięcie za wysokie" };
+    const char *so = SO[A.stan];
+    if (A.stan == AKU_BEZ && A.faza == 1) so = "READY: czeka na ładowanie z DC-DC";
+    if (A.stan == AKU_BEZ && A.faza == 2) so = "po wyłączeniu READY";
+    u16 kv = A.stan == AKU_LADUJE || A.stan == AKU_PODTRZ ? C_GREEN : A.stan >= AKU_NISKO ? C_RED : A.stan == AKU_BEZ ? C_WHITE : C_GREY;
+
+    text(&f15, 30, 66, "AKUMULATOR 12 V", C_GREY, C_BLACK);
+    n = wfix(b, (A.v + 5) / 10, 1); b[n] = 0;
+    x = text(&f100, 24, 80, A.v ? b : "--", kv, C_BLACK);
+    text(&f48m, x + 8, 122, "V", kv, C_BLACK);
+    text(&f26m, 30, 200, SN[A.stan], kv == C_WHITE ? C_TEXT : kv, C_BLACK);
+    text(&f15, 30, 236, so, C_GREY, C_BLACK);
+    if (A.alarmy) {
+        static const char *AL[5] = { "słaby na starcie", "rozładowany na starcie", "DC-DC nie ładuje", "za niskie w READY", "przepięcie" };
+        n = scpy(b, "ostrzeżenie: ");
+        for (int i = 4; i >= 0; i--) if (A.alarmy & (1 << i)) { n += scpy(b + n, AL[i]); break; }
+        b[n] = 0; text(&f15, 30, 260, b, A.alarmy & ~AL_START_UWAGA ? C_RED2 : C_AMBER, C_BLACK);
+    }
+
+    /* to uruchomienie */
+    int tx = 520, y = 66;
+    text(&f13, tx, y, "TO URUCHOMIENIE", C_GREY, C_BLACK); y += 22;
+    static const char *RL[3] = { "przed READY", "szczyt ładowania", "podtrzymanie po" };
+    for (int i = 0; i < 3; i++) {
+        text(&f13, tx, y + 6, RL[i], C_GREY, C_BLACK);
+        u16 k = C_TEXT;
+        if (i == 0) { if (A.v_start) wv(b, A.v_start, 2); else sset(b, "—"); k = kol_start(A.v_start); }
+        else if (i == 1) { if (A.v_szczyt) wv(b, A.v_szczyt, 2); else sset(b, "—"); }
+        else if (A.t_podtrz) { n = wdec(b, A.t_podtrz / 60); n += scpy(b + n, " min "); n += wdec(b + n, A.t_podtrz % 60); n += scpy(b + n, " s"); b[n] = 0; }
+        else sset(b, A.faza == 1 && A.v_szczyt >= A.c.ladowanie_min ? "w toku" : "—");
+        text(&f20m, tx + 132, y, b, k, C_BLACK);
+        y += 28;
+    }
+    /* ostatnie starty: słupki napięcia przed READY (poprzednie + to) */
+    y += 6;
+    text(&f13, tx, y, "OSTATNIE STARTY (PRZED READY)", C_GREY, C_BLACK);
+    {
+        short v[NSTART + 1]; int k = 0, sum = 0;
+        for (int i = 0; i < st_n; i++) v[k++] = st_v[i];
+        if (A.v_start && A.faza >= 1) v[k++] = A.v_start;
+        if (k > NSTART) { for (int i = 0; i < NSTART; i++) v[i] = v[i + k - NSTART]; k = NSTART; }
+        int by = y + 20, bh = 70, bw = 22, lo = 1100, hi = 1250;
+        for (int i = 0; i < k; i++) {
+            int vv = v[i] < lo ? lo : v[i] > hi ? hi : v[i];
+            int hh = (vv - lo) * bh / (hi - lo); if (hh < 2) hh = 2;
+            fill(tx + i * (bw + 3), by + bh - hh, bw, hh, i == k - 1 && A.v_start && A.faza >= 1 ? 0xbdf7 : C_BORD);
+            sum += v[i];
+        }
+        int yu = by + bh - (A.c.start_uwaga - lo) * bh / (hi - lo);
+        if (yu > by && yu < by + bh) {
+            for (int i = 0; i < NSTART * (bw + 3) - 3; i += 6) fill(tx + i, yu, 3, 2, C_AMBER);
+        }
+        if (k) { n = scpy(b, "średnio "); n += wv(b + n, sum / k, 2); n += scpy(b + n, " · "); n += wdec(b + n, k); b[n] = 0; }
+        else sset(b, "brak zapisanych startów");
+        x = text(&f13, tx, by + bh + 6, b, C_TEXT, C_BLACK);
+        n = scpy(b, "- - próg "); n += wv(b + n, A.c.start_uwaga, 1); text(&f13, x + 14, by + bh + 6, b, C_AMBER, C_BLACK);
+    }
+
+    /* wykres od startu radia: 11..15 V */
+    {
+        int gx = 70, gy = 300, gw = 700, gh = 140, lo = 1100, hi = 1500;
+        frame(gx, gy, gw, gh, 1, C_LINE);
+        for (int v = 1200; v < hi; v += 100) {
+            int yy = gy + gh - (v - lo) * gh / (hi - lo);
+            fill(gx + 1, yy, gw - 2, 1, C_LINE);
+            n = wdec(b, v / 100); n += scpy(b + n, " V"); b[n] = 0;
+            text(&f13, gx - 8 - twidth(&f13, b), yy - 8, b, C_GREY, C_BLACK);
+        }
+        int yn = gy + gh - (A.c.niskie - lo) * gh / (hi - lo);
+        for (int i = 0; i < gw - 2; i += 8) fill(gx + 1 + i, yn, 4, 1, C_AMBER);
+        if (A.wn > 1) {
+            int px = -1, py = 0;
+            for (int i = 0; i < A.wn; i++) {
+                int v = A.w[i] < lo ? lo : A.w[i] > hi ? hi : A.w[i];
+                int xx = gx + 2 + i * (gw - 4) / (AKU_NW - 1), yy = gy + gh - 1 - (v - lo) * (gh - 2) / (hi - lo);
+                if (px >= 0) {                          /* odcinek: schodek pionowy + poziomy, 2 px */
+                    int y0 = py < yy ? py : yy, y1 = py < yy ? yy : py;
+                    fill(xx - 1, y0, 2, y1 - y0 + 2, C_TEXT); fill(px, py, xx - px + 1, 2, C_TEXT);
+                }
+                px = xx; py = yy;
+            }
+        }
+        u32 sek = (A.t_last - A.t0) / 1000;
+        n = scpy(b, "od startu radia · "); n += wdec(b + n, sek / 60); n += scpy(b + n, " min"); b[n] = 0;
+        text(&f13, gx + gw - twidth(&f13, b), gy + gh + 6, b, C_GREY, C_BLACK);
+        text(&f13, gx, gy + gh + 6, "- - - próg za niskiego w READY", C_AMBER, C_BLACK);
+    }
 }
 
 /* ---------------- płaszczyzna ---------------- */
@@ -465,6 +602,90 @@ static void install_hook(void)
     line(b, n);
 }
 
+/* ---------------- akumulator 12 V: konfiguracja, historia, sygnały ---------------- */
+static int rdtxt(const WCHAR *p, char *b, int max, int tail)   /* tail: ostatnie `max` bajtów */
+{
+    u32 f = CE(CreateFileW, U(p), 0x80000000, 1, 0, 3, 0x80, 0);
+    if (f == 0xFFFFFFFF) return -1;
+    if (tail) { u32 sz = CE(SetFilePointer, f, 0, 0, 2); CE(SetFilePointer, f, sz > (u32)max ? sz - max : 0, 0, 0); }
+    u32 rd = 0; CE(ReadFile, f, U(b), max, U(&rd), 0); CE(CloseHandle, f);
+    b[rd < (u32)max ? rd : (u32)max - 1] = 0; return rd;
+}
+static int cv_of(const char *p)            /* "11.5" / "11,5" / "1150" -> setne wolta */
+{
+    int v = 0, f = 0, d = 0;
+    while (*p >= '0' && *p <= '9') v = v * 10 + *p++ - '0';
+    if (*p == '.' || *p == ',') { p++; while (*p >= '0' && *p <= '9' && d < 2) { f = f * 10 + *p++ - '0'; d++; } }
+    while (d < 2) { f *= 10; d++; }
+    return v >= 100 ? v : v * 100 + f;
+}
+static void aku_start(u32 now)
+{
+    aku_cfg c = AKU_DOMYSLNE;
+    static char b[1024];
+    if (rdtxt(L"\\SystemSD\\wb12v.cfg", b, sizeof(b), 0) > 0) {
+        for (char *p = b; *p; ) {
+            char *e = p; while (*e && *e != '\n') e++;
+            char *v = p; while (v < e && *v != '=') v++;
+            if (*v == '=' && p[0] != '#') {
+                int k = v - p; v++;
+                #define K(n) (k == (int)sizeof(n) - 1 && !sncmp(p, n, k))
+                if (K("start_uwaga")) c.start_uwaga = cv_of(v);
+                else if (K("start_alarm")) c.start_alarm = cv_of(v);
+                else if (K("ladowanie_min")) c.ladowanie_min = cv_of(v);
+                else if (K("czas_ladowania")) c.czas_ladowania = cv_of(v) / 100 * 1000;
+                else if (K("niskie")) c.niskie = cv_of(v);
+                else if (K("wysokie")) c.wysokie = cv_of(v);
+                else if (K("skala")) c.skala = cv_of(v) / 100;
+                #undef K
+            }
+            p = *e ? e + 1 : e;
+        }
+        if (c.skala < 50 || c.skala > 200) c.skala = 100;
+        if (c.czas_ladowania < 10000) c.czas_ladowania = 10000;
+    }
+    aku_init(&A, &c, now);
+    /* historia: ostatnie starty z \SystemSD\WB12V.TXT ("... start=1162 ...") */
+    if (rdtxt(L"\\SystemSD\\WB12V.TXT", b, sizeof(b), 1) > 0)
+        for (char *p = b; *p; p++)
+            if (!sncmp(p, "start=", 6)) {
+                int v = cv_of(p + 6);
+                if (v > 800 && v < 1600) { if (st_n == NSTART) { for (int i = 1; i < NSTART; i++) st_v[i - 1] = st_v[i]; st_n--; } st_v[st_n++] = v; }
+            }
+    g_ev12a = CE(CreateEventW, 0, 1, 0, U(L"WB12V_ALERT"));
+    g_ev12d = CE(CreateEventW, 0, 1, 0, U(L"WB12V_DANE"));
+}
+static int d2(char *d, int v) { d[0] = '0' + v / 10 % 10; d[1] = '0' + v % 10; return 2; }
+static void aku_po_kroku(u32 now)
+{
+    char b[120]; int n;
+    if (A.stan != g_stan12) {
+        static const char *SN[6] = { "brak", "bez", "laduje", "podtrz", "nisko", "wysoko" };
+        n = scpy(b, "12V "); n += scpy(b + n, SN[A.stan]); b[n++] = ' '; n += wdec(b + n, A.v); line(b, n);
+        g_stan12 = A.stan;
+    }
+    if (A.nowe) {
+        if (g_visible) g_strona = 1;     /* ekran otwarty: pokaż od razu kartę 12 V */
+        g_seq12++;
+        u32 sk = A.c.skala ? A.c.skala : 100, v16 = (A.al_v * 16 + sk / 2) / sk; if (v16 > 255) v16 = 255;
+        if (g_ev12a) CE(SetEventData, g_ev12a, ((g_seq12 & 0xffff) << 16) | ((u32)A.al_kod << 8) | v16);
+        n = scpy(b, "12V alarm "); n += wdec(b + n, A.al_kod); b[n++] = ' '; n += wdec(b + n, A.al_v); line(b, n);
+    }
+    if (g_ev12d) CE(SetEventData, g_ev12d, aku_paczka(&A));
+    /* zapis startu: 3 min po READY (szczyt ładowania już znany) */
+    if (!g_hist_zap && A.faza == 1 && now - A.t_ready >= 180000 && A.v_start) {
+        g_hist_zap = 1;
+        u16 st[8]; CE(GetLocalTime, U(st));
+        n = wdec(b, st[0]); b[n++] = '-'; n += d2(b + n, st[1]); b[n++] = '-'; n += d2(b + n, st[3]); b[n++] = ' ';
+        n += d2(b + n, st[4]); b[n++] = ':'; n += d2(b + n, st[5]);
+        n += scpy(b + n, " start="); n += wdec(b + n, A.v_start); n += scpy(b + n, " szczyt="); n += wdec(b + n, A.v_szczyt);
+        n += scpy(b + n, " alarmy="); n += wdec(b + n, A.alarmy); b[n++] = '\r'; b[n++] = '\n';
+        u32 f = CE(CreateFileW, U(L"\\SystemSD\\WB12V.TXT"), 0x40000000, 1, 0, 4, 0x80, 0);
+        if (f != 0xFFFFFFFF) { u32 wr; CE(SetFilePointer, f, 0, 0, 2); CE(WriteFile, f, U(b), n, U(&wr), 0); CE(CloseHandle, f); }
+        line(b, n - 2);
+    }
+}
+
 /* ---------------- główna pętla ---------------- */
 static u32 worker(void *arg)
 {
@@ -490,6 +711,7 @@ static u32 worker(void *arg)
     n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
     n = scpy(b, "camera events 0x"); n += whex(b + n, EV_CAMON, 3); n += scpy(b + n, " 0x"); n += whex(b + n, EV_CAMOFF, 3); line(b, n);
     install_hook();
+    aku_start(CE0(GetTickCount));
     /* ekran po uruchomieniu: autostart przychodzi przy pierwszym zdarzeniu interfejsu, okno Navi
      * i płaszczyzna P5 mogą jeszcze nie być gotowe - czekaj do 60 s */
     for (int i = 0; g_tryb && i < 120; i++) {
@@ -558,10 +780,14 @@ static u32 worker(void *arg)
                 }
             }
         }
-        if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); tdata = now; redraw = 1; }
+        if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); aku_po_kroku(now); tdata = now; redraw = 1; }
         if (g_tap) {
             g_tap = 0;
             if (g_tapx >= ZX - 4 && g_tapx < ZX + 132 && g_tapy < ZY + 46) g_want = 0;      /* Zamknij */
+            else if (g_tapy < 56 && (int)g_tapx >= tab_x[0] && (int)g_tapx < tab_x[2]) {      /* karty */
+                u32 s = (int)g_tapx >= tab_x[1] ? 1 : 0;
+                if (s != g_strona) { g_strona = s; redraw = 1; }
+            }
         }
         if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) { if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }

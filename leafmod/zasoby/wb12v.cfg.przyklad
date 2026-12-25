@@ -1,0 +1,14 @@
+# Progi akumulatora 12 V (ekran "12 V", ostrzeżenia). Skopiuj do ~/leaf/leafmod-dane/wb12v.cfg,
+# zmień i zbuduj kartę - leafmod wgra go jako \SystemSD\wb12v.cfg. Bez pliku: wartości poniżej.
+# Napięcia w woltach (kropka albo przecinek).
+# Napięcie przed READY (zapłon włączony, przetwornica DC-DC jeszcze nie ładuje, pod obciążeniem):
+start_uwaga=11.5
+start_alarm=11.0
+# Po READY napięcie musi w ciągu czas_ladowania (s) przekroczyć ladowanie_min (inaczej: DC-DC nie ładuje):
+ladowanie_min=13.2
+czas_ladowania=40
+# W READY (po pierwszej minucie) przez 30 s poniżej `niskie`; powyżej `wysokie` przez 5 s:
+niskie=12.5
+wysokie=15.2
+# Skala bajtu 2 ramki 0x625: 100 = 1/16 V. Jeśli multimetr pokazuje inaczej: skala = 100 * multimetr / ekran.
+skala=100

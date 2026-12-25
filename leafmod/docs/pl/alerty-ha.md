@@ -81,6 +81,25 @@ zapisze ustawienia na kartę jako `WBA.CFG`.
 
 Log w radiu: `wba.log` na karcie, bez klucza i treści alertów.
 
+## Akumulator 12 V
+
+Od wersji 1.1.0 integracji auto dołącza do zapytania dane akumulatora 12 V (pole `a=`, objęte tagiem):
+napięcie przed READY, szczyt ładowania, bieżące napięcie, stan i alarmy. Encje:
+
+| Encja | Co |
+|---|---|
+| `sensor.leaf_12v_napiecie` | ostatnie napięcie (odświeża się przy każdym zapytaniu auta, domyślnie co 3 min) |
+| `sensor.leaf_12v_przed_ready` | napięcie przed READY, raz na uruchomienie; atrybuty `srednia_5`, `srednia_poprzednich_5`, `starty` |
+| `sensor.leaf_12v_szczyt_ladowania` | najwyższe napięcie w READY (ładowanie z DC-DC) |
+| `sensor.leaf_12v_stan` | bez ładowania / ładowanie / podtrzymanie / za niskie / przepięcie; atrybut `alarmy` |
+
+Zdarzenia: `leaf_12v_start` (raz na uruchomienie) i `leaf_12v_alarm` (`alarm`, `napiecie`). Auto
+pokazuje ostrzeżenie samo; zdarzenie służy do powiadomień poza autem. Przykładowe automatyzacje są
+w `ha/packages/leaf_alerty.yaml.przyklad`. Opis progów: [Akumulator 12 V](akumulator-12v.md).
+
+Po aktualizacji integracji trzeba zrestartować HA. Stara integracja odpowiada 404 na zapytanie z `a=`;
+auto przechodzi wtedy na zapytania bez danych 12 V do końca jazdy, więc alerty działają dalej.
+
 ## Modem i transfer
 
 Jeśli połączenie już jest (np. nawigacja pobiera kanał OCW), program z niego korzysta. Inaczej

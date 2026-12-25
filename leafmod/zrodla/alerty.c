@@ -19,6 +19,11 @@
  *   co_ile= (s, domyślnie 180), start= (s po starcie, domyślnie 90), grzecznosc= (s, domyślnie 120), test= (1: zamiast sieci
  *   czyta \SystemSD\wba_test.txt w formacie treści protokołu - do emulatora).
  * Log: \SystemSD\wba.log (bez klucza i treści alertów, tylko id i wyniki).
+ *
+ * Akumulator 12 V (wb_leafspy, aku12.h): ostrzeżenia przychodzą zdarzeniem WB12V_ALERT
+ * (GetEventData: numer<<16 | kod<<8 | napięcie w 1/16 V) i są pokazywane od razu, także bez HA;
+ * ich id zaczyna się od '!', więc nie trafiają do potwierdzeń. Bieżące dane (WB12V_DANE, 8 hex)
+ * idą do HA w zapytaniu jako a= (objęte tagiem). Gdy HA ich nie zna (404), wysyłamy dalej bez a=.
  */
 #include "ce.h"
 #include "fonts.h"
@@ -27,7 +32,7 @@ IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(Sleep); IMPORT(SetKMode); IMPO
 IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(ReadFile); IMPORT(SetFilePointer); IMPORT(GetFileSize);
 IMPORT(GetLocalTime); IMPORT(AllocPhysMem); IMPORT(CeSetThreadPriority); IMPORT(GetLastError);
 IMPORT(RasEnumDevicesW); IMPORT(RasEnumEntries); IMPORT(RasEnumConnections); IMPORT(RasGetConnectStatus);
-IMPORT(RasGetEntryDialParams); IMPORT(RasDial); IMPORT(RasHangUp);
+IMPORT(RasGetEntryDialParams); IMPORT(RasDial); IMPORT(RasHangUp); IMPORT(CreateEventW); IMPORT(GetEventData);
 IMPORT(WS2__WSAStartup); IMPORT(WS2__socket); IMPORT(WS2__connect); IMPORT(WS2__send); IMPORT(WS2__recv);
 IMPORT(WS2__closesocket); IMPORT(WS2__gethostbyname); IMPORT(WS2__WSAGetLastError); IMPORT(WS2__setsockopt);
 
@@ -215,13 +220,14 @@ static int text(const font_t *f, int x, int y, const char *s, u16 fg, u16 bg, in
     }
     return x;
 }
-static void render(int poziom, const char *tytul, const char *tresc)
+static void render(int poziom, const char *tytul, const char *tresc, int auto_)
 {
     u16 c = poziom >= 2 ? C_RED : poziom == 1 ? C_AMBER : C_CYAN;
     fill(0, 0, W, BH, C_BG);
     fill(0, 0, 12, BH, c);
     fill(12, BH - 3, W - 12, 3, c);
-    text(&f13, 32, 10, poziom >= 2 ? "ALARM · DOM" : poziom == 1 ? "UWAGA · DOM" : "INFO · DOM", c, C_BG, W - 20);
+    static const char *P[2][3] = { { "INFO · DOM", "UWAGA · DOM", "ALARM · DOM" }, { "INFO · AUTO", "UWAGA · AUTO", "ALARM · AUTO" } };
+    text(&f13, 32, 10, P[auto_ ? 1 : 0][poziom >= 2 ? 2 : poziom], c, C_BG, W - 20);
     text(&f26m, 32, 30, tytul, C_TEXT, C_BG, W - 20);
     text(&f15, 32, 66, tresc, C_GREY, C_BG, W - 20);
 }
@@ -257,6 +263,42 @@ static void parse(char *p)
         *e = save; p = e; if (*p) p++;
     }
 }
+
+/* ---------------- akumulator 12 V (lokalne, z wb_leafspy) ---------------- */
+static u32 ev12a, ev12d, seq12, aku_ha = 1;
+static int wvolt(char *d, u32 v16)                 /* 1/16 V -> "11,6 V" */
+{
+    u32 dv = (v16 * 100 + 8) / 16; int n = wdec(d, dv / 100); d[n++] = ',';
+    u32 f = dv % 100; d[n++] = '0' + f / 10; d[n++] = '0' + f % 10; n += scpy(d + n, " V"); d[n] = 0; return n;
+}
+static void lokalne(void)
+{
+    if (!ev12a) { ev12a = CE(CreateEventW, 0, 1, 0, U(L"WB12V_ALERT")); ev12d = CE(CreateEventW, 0, 1, 0, U(L"WB12V_DANE")); }
+    if (!ev12a) return;
+    u32 d = CE(GetEventData, ev12a), s = d >> 16, kod = (d >> 8) & 0xff, v = d & 0xff;
+    if (!d || s == seq12) return;
+    seq12 = s;
+    if (nq >= MAXA) nq = MAXA - 1;
+    for (int i = nq; i > 0; i--) q[i] = q[i - 1];      /* na początek kolejki */
+    nq++;
+    alert_t *a = &q[0];
+    char vt[16]; wvolt(vt, v);
+    const char *t = "Akumulator 12 V", *x1 = "", *x2 = "";
+    a->poziom = 2; a->sek = 25;
+    switch (kod) {
+    case 1: t = "Akumulator 12 V słaby"; x1 = "Przed READY "; x2 = ". Sprawdź go albo doładuj prostownikiem."; a->poziom = 1; a->sek = 15; break;
+    case 2: t = "Akumulator 12 V rozładowany"; x1 = "Przed READY tylko "; x2 = ". Następny start może się nie udać."; break;
+    case 4: t = "12 V: przetwornica nie ładuje"; x1 = "W READY najwyżej "; x2 = " (powinno być ponad 13,2 V). Auto może stanąć."; break;
+    case 8: t = "12 V za niskie w READY"; x1 = "Teraz "; x2 = ". Duży pobór albo słabnie przetwornica DC-DC."; break;
+    case 16: t = "12 V: za wysokie napięcie"; x1 = "Teraz "; x2 = ". Sprawdź przetwornicę i akumulator."; break;
+    }
+    int n = scpy(a->id, "!12v-"); n += wdec(a->id + n, kod); a->id[n] = 0;
+    n = scpy(a->tytul, t); a->tytul[n] = 0;
+    n = scpy(a->tresc, x1); n += scpy(a->tresc + n, vt); n += scpy(a->tresc + n, x2); a->tresc[n] = 0;
+    for (int i = 0; i < nshown; i++) if (!sncmp(shown[i], a->id, slen(a->id) + 1)) { for (int j = 0; j < nq - 1; j++) q[j] = q[j + 1]; nq--; return; }
+    char b[40]; n = scpy(b, "lokalny alert "); n += scpy(b + n, a->id); b[n] = 0; logs(b);
+}
+static u32 aku_dane(void) { return ev12d ? CE(GetEventData, ev12d) : 0; }
 
 /* ---------------- sieć ---------------- */
 #define RAS_CONNECTED 0x2000
@@ -332,10 +374,13 @@ static int poll_once(void)
     char nh[25]; whex(nh, nonce, 12); nh[24] = 0;
     static char aad[260]; int an = scpy(aad, "LA1q|"); an += scpy(aad + an, nh); aad[an++] = '|';
     for (int i = 0; i < nconfirm; i++) aad[an++] = confirm[i];
+    char ah[9]; u32 ad = aku_ha ? aku_dane() : 0;
+    if (ad) { unsigned char ab[4] = { ad >> 24, ad >> 16, ad >> 8, ad }; whex(ah, ab, 4); ah[8] = 0; an += scpy(aad + an, "|a="); an += scpy(aad + an, ah); }
     aead_seal(cfg_key, nonce, (unsigned char *)aad, an, 0, 0, tag);
     static char req[600]; int n = scpy(req, "GET "); n += scpy(req + n, cfg_path);
     n += scpy(req + n, "?v=1&n="); n += scpy(req + n, nh); n += scpy(req + n, "&s=");
     for (int i = 0; i < nconfirm; i++) req[n++] = confirm[i];
+    if (ad) { n += scpy(req + n, "&a="); n += scpy(req + n, ah); }
     n += scpy(req + n, "&m="); n += whex(req + n, tag, 16);
     n += scpy(req + n, " HTTP/1.0\r\nHost: "); n += scpy(req + n, cfg_host);
     n += scpy(req + n, "\r\nUser-Agent: leafmod-alerty/1\r\nConnection: close\r\n\r\n");
@@ -352,7 +397,9 @@ static int poll_once(void)
     CE(WS2__closesocket, s);
     rx[tot] = 0;
     if (tot < 12 || sncmp((char *)rx, "HTTP/1.", 7) || sncmp((char *)rx + 9, "200", 3)) {
-        char b[40]; int m = scpy(b, "HTTP odpowiedz: "); for (int i = 9; i < 12 && i < tot; i++) b[m++] = rx[i]; b[m] = 0; logs(tot ? b : "HTTP brak odpowiedzi"); return 0;
+        char b[40]; int m = scpy(b, "HTTP odpowiedz: "); for (int i = 9; i < 12 && i < tot; i++) b[m++] = rx[i]; b[m] = 0; logs(tot ? b : "HTTP brak odpowiedzi");
+        if (ad && tot >= 12 && !sncmp((char *)rx + 9, "404", 3)) { aku_ha = 0; logs("HA nie zna a= (stary leaf_alerty?) - dalej bez danych 12 V"); return poll_once(); }
+        return 0;
     }
     int body = 0; for (int i = 0; i + 3 < tot; i++) if (rx[i] == '\r' && rx[i + 1] == '\n' && rx[i + 2] == '\r' && rx[i + 3] == '\n') { body = i + 4; break; }
     int bl = tot - body;
@@ -380,7 +427,7 @@ static void show_next(void)
     alert_t a = q[0];
     for (int i = 1; i < nq; i++) q[i - 1] = q[i];
     nq--;
-    render(a.poziom, a.tytul, a.tresc);
+    render(a.poziom, a.tytul, a.tresc, a.id[0] == '!');
     g_want = 1;
     char b[60]; int n = scpy(b, "pokaz "); n += scpy(b + n, a.id); b[n] = 0; logs(b); flush();
     for (u32 t0 = CE0(GetTickCount); CE0(GetTickCount) - t0 < (u32)a.sek * 1000 && !g_lost; ) CE(Sleep, 200);
@@ -388,7 +435,7 @@ static void show_next(void)
     while (g_visible) CE(Sleep, 20);
     if (nshown < 16) { int k = 0; while (a.id[k]) { shown[nshown][k] = a.id[k]; k++; } shown[nshown][k] = 0; nshown++; }
     int k = slen(a.id);
-    if (nconfirm + k + 1 < (int)sizeof(confirm)) { if (nconfirm) confirm[nconfirm++] = ','; for (int i = 0; i < k; i++) confirm[nconfirm++] = a.id[i]; }
+    if (a.id[0] != '!' && nconfirm + k + 1 < (int)sizeof(confirm)) { if (nconfirm) confirm[nconfirm++] = ','; for (int i = 0; i < k; i++) confirm[nconfirm++] = a.id[i]; }
     CE(Sleep, 1500);
 }
 
@@ -407,17 +454,22 @@ static u32 worker(void *arg)
     { char b[16]; if (rdfile(L"\\SystemSD\\wba.cnt", b, sizeof(b)) > 0) boot_ctr = atou(b); boot_ctr++;
       int n = wdec(b, boot_ctr); u32 f = CE(CreateFileW, U(L"\\SystemSD\\wba.cnt"), 0x40000000, 0, 0, 2, 0x80, 0);
       if (f != 0xFFFFFFFF) { u32 wr; CE(WriteFile, f, U(b), n, U(&wr), 0); CE(CloseHandle, f); } else boot_ctr ^= CE0(GetTickCount); }
-    if (!read_cfg()) { logs("konfiguracja niepelna - koniec"); flush(); return 0; }
-    logn("co_ile s", cfg_every); if (cfg_test) logs("TRYB TESTOWY");
+    int siec = read_cfg();
+    if (!siec) logs("konfiguracja niepelna - tylko lokalne alerty (12 V)");
+    else { logn("co_ile s", cfg_every); if (cfg_test) logs("TRYB TESTOWY"); }
     u32 phys = 0, va = CE(AllocPhysMem, W * BH * 2, 0x04 | 0x200, 0, 0, U(&phys));
     if (!va || !phys) { logs("AllocPhysMem blad"); flush(); return 0; }
     fbphys = phys & 0x1ffffff0u; fb = (volatile u16 *)(0xa0000000u | fbphys);
     if (!(PL(1, 0x10) == W && PL(1, 0x14) == H)) { logs("DU: inny uklad ekranu - koniec"); flush(); return 0; }
     u32 h = CE(CreateThread, 0, 0, U(keeper), 0, 0, 0);
     if (h) { CE(CeSetThreadPriority, h, 150); CE(CloseHandle, h); }
-    if (!cfg_test) { static u32 wsa[100]; CE(WS2__WSAStartup, 0x0202, U(wsa)); }
+    if (siec && !cfg_test) { static u32 wsa[100]; CE(WS2__WSAStartup, 0x0202, U(wsa)); }
     flush();
-    CE(Sleep, cfg_start * 1000);
+    for (u32 t0 = CE0(GetTickCount); !siec || CE0(GetTickCount) - t0 < cfg_start * 1000; ) {   /* bez sieci: tu zostajemy */
+        CE(Sleep, 1000);
+        lokalne();
+        if (nq && !p5_busy()) { show_next(); flush(); }
+    }
     for (;;) {
         if (cfg_test) poll_test();
         else {
@@ -440,7 +492,8 @@ static u32 worker(void *arg)
         }
         if (n_dialerr) logn("nastepna proba za s", odstep);
         for (u32 t0 = CE0(GetTickCount); CE0(GetTickCount) - t0 < odstep * 1000; ) {
-            CE(Sleep, 2000);
+            CE(Sleep, 1000);
+            lokalne();
             if (nq && !p5_busy()) show_next();       /* zaległy alert po zamknięciu ekranu baterii */
         }
         if (cfg_test) cfg_every = 0x7fffffff / 1000;  /* test: tylko raz */

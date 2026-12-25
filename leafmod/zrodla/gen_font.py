@@ -11,8 +11,8 @@ FONTS = [  # nazwa, plik, rozmiar px, znaki
     ('f22b', 'B612-Bold.ttf', 22, ASCII + PL),
     ('f26m', 'B612Mono-Regular.ttf', 26, ASCII + PL),
     ('f30m', 'B612Mono-Regular.ttf', 30, ASCII + PL),
-    ('f100', 'B612Mono-Bold.ttf', 100, '0123456789-'),
-    ('f48m', 'B612Mono-Regular.ttf', 48, '%'),
+    ('f100', 'B612Mono-Bold.ttf', 100, '0123456789-,'),
+    ('f48m', 'B612Mono-Regular.ttf', 48, '%V'),
 ]
 out = ['/* wygenerowane przez gen_font.py - nie edytować */', '#pragma once',
        'typedef struct { unsigned short cp; unsigned char w, h; signed char xo, yo; unsigned char adv; unsigned int off; } glyph_t;',

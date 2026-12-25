@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -14,7 +14,7 @@ async def async_setup_platform(hass: HomeAssistant, config, add, discovery_info=
     if discovery_info is None:
         return
     a = hass.data[DOMAIN]
-    add([Aktywne(a), OstatnieOdpytanie(a)])
+    add([Aktywne(a), OstatnieOdpytanie(a), Napiecie12V(a), PrzedReady12V(a), Szczyt12V(a), Stan12V(a)])
 
 
 class _Baza(SensorEntity):
@@ -61,3 +61,62 @@ class OstatnieOdpytanie(_Baza):
     @property
     def extra_state_attributes(self) -> dict:
         return {"odpytan_od_startu_ha": self._a.odpytan}
+
+
+class _Volt(_Baza):
+    _attr_device_class = SensorDeviceClass.VOLTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "V"
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:car-battery"
+    _pole = ""
+
+    @property
+    def native_value(self):
+        return self._a.aku.get(self._pole)
+
+
+class Napiecie12V(_Volt):
+    """Ostatnie napięcie z auta (aktualizuje się co kilka minut, gdy auto pyta HA)."""
+    _attr_name = "Leaf 12V napięcie"
+    _attr_unique_id = "leaf_12v_napiecie"
+    _pole = "teraz"
+
+
+class PrzedReady12V(_Volt):
+    """Przed READY (zapłon, DC-DC wyłączona) - raz na uruchomienie; jego trend pokazuje starzenie akumulatora."""
+    _attr_name = "Leaf 12V przed READY"
+    _attr_unique_id = "leaf_12v_przed_ready"
+    _pole = "przed_ready"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "srednia_5": self._a.srednia_startow(5),
+            "srednia_poprzednich_5": (round(sum(s["przed_ready"] for s in self._a.starty[-10:-5]) / 5, 2)
+                                      if len(self._a.starty) >= 10 else None),
+            "starty": [{"czas": datetime.fromtimestamp(s["czas"], timezone.utc).isoformat(),
+                        "przed_ready": s["przed_ready"], "szczyt": s["szczyt"]} for s in self._a.starty[-10:]],
+        }
+
+
+class Szczyt12V(_Volt):
+    _attr_name = "Leaf 12V szczyt ładowania"
+    _attr_unique_id = "leaf_12v_szczyt_ladowania"
+    _pole = "szczyt"
+
+
+class Stan12V(_Baza):
+    _attr_name = "Leaf 12V stan"
+    _attr_unique_id = "leaf_12v_stan"
+    _attr_icon = "mdi:car-battery"
+
+    @property
+    def native_value(self):
+        return self._a.aku.get("stan")
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        t = self._a.aku.get("czas")
+        return {"alarmy": self._a.aku.get("alarmy", []), "uruchomienie": self._a.aku.get("uruchomienie"),
+                "odczyt": datetime.fromtimestamp(t, timezone.utc).isoformat() if t else None}
