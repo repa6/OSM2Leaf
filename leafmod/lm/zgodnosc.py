@@ -30,7 +30,7 @@ NAZWY = {
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
     'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:skorka': 'skórki i polskie menu',
-    'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie', 'latka:radary_canard': 'fotoradary tylko z CANARD', 'latka:poi': 'wyszukiwarka POI z wybranych kategorii',
+    'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie', 'latka:radary_canard': 'fotoradary tylko z CANARD', 'latka:poi': 'wyszukiwarka POI z wybranych kategorii', 'latka:poi_nazwy': 'polskie nazwy kategorii POI',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
 
@@ -126,6 +126,7 @@ def sprawdz(img):
     O['latka:ikony'] = _niesprawdzone(Z, 'plik ikon w danych mapy')
     O['latka:radary_canard'] = _niesprawdzone(Z, 'radary w kafelkach mapy')
     O['latka:poi'] = _niesprawdzone(Z, 'plik POINT kraju w REFER001')
+    O['latka:poi_nazwy'] = _niesprawdzone(Z, 'słownik kategorii POI w REFER001/ICADM001')
     O['latka:znacznik'] = _niesprawdzone(Z, 'obrazek w obrazie A')
     O['latka:animacja'] = _niesprawdzone(Z, 'animacja na wzór animacji z tej karty')
     return Z

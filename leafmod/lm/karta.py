@@ -207,6 +207,7 @@ LATKI = [
     ('ikony', 'Ikony sieci na mapie (Orlen, BP, Biedronka, Żabka, IKEA, McDonald\'s...)', True),
     ('stacje', 'Stacje paliw zawsze widoczne na mapie', True),
     ('radary_canard', 'Fotoradary tylko z listy CANARD (zamiast wszystkich z OSM, wśród których są stare i niepewne)', False),
+    ('poi_nazwy', 'Polskie nazwy kategorii POI (APTEKA, STACJA PALIW… zamiast włoskich FARMACIA…)', True),
     ('poi', 'Wyszukiwarka POI z wybranych kategorii (apteki, Żabka, Action…; potrzebny zestaw map zbudowany w leafmod)', False),
     ('znacznik', 'Leaf (widok z góry) jako znacznik auta', True),
     ('odblokowanie', 'Odblokowanie karty z menu (Ustawienia > Inne, zamiast formatu slotu A)', True),
@@ -757,6 +758,28 @@ def _poi(img, log, plan, lt):
           opis='kontrola POI')
 
 
+def _poi_nazwy(img, log):
+    """polskie nazwy kategorii POI we włoskiej ramce REFER001/ICADM001.DAT (narzedzia/icadm_pl.py)"""
+    w = os.path.join(K.KARTY, 'tmp', 'icadm')
+    shutil.rmtree(w, ignore_errors=True)
+    os.makedirs(w)
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    for e in ('cmp', 'ind'):
+        K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::REFER001/ICADM001.DAT.' + e,
+               os.path.join(w, 'ICADM001.DAT.' + e)], log=log, env=env, opis='odczyt ICADM001.DAT.' + e)
+    wy = os.path.join(w, 'pl')
+    K.py(K.narzedzie('icadm_pl.py'), os.path.join(w, 'ICADM001.DAT.cmp'), os.path.join(w, 'ICADM001.DAT.ind'), wy,
+         log=log, opis='polskie nazwy kategorii POI')
+    repo = K.ustawienia()['osm2clarion']
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'fatedit.py'), img, '--write',
+           'REFER001:ICADM001.DAT.cmp=' + os.path.join(wy, 'ICADM001.DAT.cmp'),
+           'REFER001:ICADM001.DAT.ind=' + os.path.join(wy, 'ICADM001.DAT.ind')], log=log, cwd=repo, opis='zapis ICADM001')
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'drstr_refresh.py'), img,
+           'REFER001:ICADM001.DAT=' + open(os.path.join(wy, 'rozmiar.txt')).read().strip()], log=log, cwd=repo,
+          opis='indeks plików karty')
+
+
 def _ladowarki(img, log, zlacza):
     """\\SystemSD\\WBLAD.BIN: katalog stacji (EIPA + Elocity) dla ekranu ładowarek. Dane pobierane raz dziennie
     do leafmod-dane/ladowarki; bez internetu zostaje ostatni pobrany katalog."""
@@ -970,6 +993,9 @@ def zbuduj(plan):
     if lt.get('poi'):
         ui.naglowek('wyszukiwarka POI: %d kategorii' % len(lt.get('poi_kategorie') or []))
         _poi(dst, log, plan, lt)
+    if lt.get('poi_nazwy'):
+        ui.naglowek('polskie nazwy kategorii POI')
+        _poi_nazwy(dst, log)
     if lt.get('znacznik'):
         ui.naglowek('znacznik auta: Leaf (%s)' % lt.get('znacznik_kolor', 'czarny'))
         _znacznik(dst, log, lt.get('znacznik_kolor', 'czarny'))

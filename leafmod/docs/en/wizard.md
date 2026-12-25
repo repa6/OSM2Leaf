@@ -43,6 +43,7 @@ Known problems handled automatically:
    | Petrol stations | petrol stations always visible on the map |
    | Speed cameras from CANARD only | in the Polish tiles removes all OSM cameras (old, unreliable, "check spots") and puts in the devices from the government CANARD list (fixed, average-speed start and end, red light). Direction and limit come from an OSM camera within 150 m, else both ways and 50 km/h. List: `zasoby/radary/canard.txt` (as of 2026-12-25). Outside Poland unchanged |
    | POI search | the POI search (Destination > POI) from the categories picked from a list (`zasoby/poi/kategorie.toml`: pharmacies, convenience stores, variety stores such as Action, supermarkets, branded fuel stations, ATMs, stations, P+R, garages, churches… - about 50 categories). Advanced: your own file in the same format. Made while the card is built, from the map set's work files (no map rebuild). Map icons exist only for fuel, restaurants, hotels, hospitals and rest areas |
+   | Polish POI category names | the Polish menus live in the Italian slot, so POI search showed Italian category and cuisine names; this writes Polish ones into the REFER001/ICADM001 dictionary (`narzedzia/icadm_pl.py`) |
    | Leaf marker | the car on the map as a Leaf seen from above: a black Leaf ZE0 (big headlamps, charge-port lid, light outline) or the earlier green one |
    | Unlock from the menu | Settings > Others > “Unlock Map SD Card” instead of formatting slot A |
    | Self-lock | the card locks itself to the car on first insertion (update mode) |

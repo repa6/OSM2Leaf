@@ -12,6 +12,18 @@
 #   marka     true: obiekt bez name= dostaje nazwę z brand= / operator=
 #   domyslnie true: zaznaczone w kreatorze
 #
+# Kody (nazwy kategorii w słowniku karty, REFER001/ICADM001): 1 warsztat, 2 stacja paliw, 3 wypożyczalnia,
+# 4 parking, 5 hotel, 6 restauracja, 7 informacja turystyczna, 8 muzeum, 9 teatr, 10 stadion, 11 szpital,
+# 12 policja, 13 urząd, 14 bank, 15 prom, 16 dom kultury, 19 park, 20 sklepy i centra handlowe,
+# 21 atrakcja, 22 uczelnia, 23 firma, 24 dworzec kolejowy, 25 lotnisko, 26 dworzec autobusowy,
+# 27 centrum wystawiennicze, 28 P+R, 30 MOP, 31 centrum miasta, 33 golf, 34 bankomat,
+# 35 supermarket i sklep spożywczy, 36 biblioteka, 37 marina, 38 metro, 39 sąd, 40 park rozrywki,
+# 41 zabytek, 43 dealer Nissana, 44 stacja narciarska, 45 kręgielnia, 46 kasyno, 47 kino, 48 lodowisko,
+# 49 klub nocny, 50 obiekt sportowy, 51 szkoła, 53 lotnisko sportowe, 54 winiarnia, 55 salon samochodowy,
+# 56 przejście graniczne, 64 dealer Infiniti, 65 dealer Renault, 66 salon motocyklowy, 69 bar i pub,
+# 70 przychodnia, 71 poczta, 72 apteka, 73 miejsce kultu, 74 ambasada, 75 strefa przemysłowa,
+# 76 pensjonat, 77 herbaciarnia, 78 księgarnia.
+#
 # Obiekt trafia do pierwszej kategorii z listy, której warunki spełnia. Własny plik w tym
 # formacie (np. ~/leaf/leafmod-dane/poi.toml) można wskazać w kreatorze (tryb zaawansowany).
 
@@ -97,7 +109,7 @@ domyslnie = true
 [[kategoria]]
 id = "dyskonty"
 nazwa = "Sklepy wielobranżowe (Action, Pepco, KiK…)"
-kod = 35
+kod = 20
 osm = ["shop=variety_store|discount"]
 marka = true
 domyslnie = true
@@ -221,15 +233,22 @@ domyslnie = false
 [[kategoria]]
 id = "warsztaty"
 nazwa = "Warsztaty samochodowe i wulkanizacja"
-kod = 55
+kod = 1
 osm = ["shop=car_repair|tyres"]
 marka = true
 domyslnie = false
 
 [[kategoria]]
+id = "nissan"
+nazwa = "Dealerzy i serwisy Nissana"
+kod = 43
+osm = ["shop=car,brand=Nissan", "shop=car,name=Nissan", "shop=car_repair,brand=Nissan"]
+domyslnie = true
+
+[[kategoria]]
 id = "dealerzy"
 nazwa = "Salony samochodowe"
-kod = 43
+kod = 55
 osm = ["shop=car"]
 marka = true
 domyslnie = false
@@ -323,7 +342,36 @@ domyslnie = false
 id = "sport"
 nazwa = "Obiekty sportowe i baseny"
 kod = 50
-osm = ["leisure=sports_centre|swimming_pool|stadium"]
+osm = ["leisure=sports_centre|swimming_pool"]
+domyslnie = false
+
+[[kategoria]]
+id = "stadiony"
+nazwa = "Stadiony i hale sportowe"
+kod = 10
+osm = ["leisure=stadium"]
+domyslnie = false
+
+[[kategoria]]
+id = "biblioteki"
+nazwa = "Biblioteki"
+kod = 36
+osm = ["amenity=library"]
+domyslnie = false
+
+[[kategoria]]
+id = "ksiegarnie"
+nazwa = "Księgarnie"
+kod = 78
+osm = ["shop=books"]
+marka = true
+domyslnie = false
+
+[[kategoria]]
+id = "domy_kultury"
+nazwa = "Domy kultury i świetlice"
+kod = 16
+osm = ["amenity=community_centre"]
 domyslnie = false
 
 [[kategoria]]
