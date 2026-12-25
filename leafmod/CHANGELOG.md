@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.10 (2026-12-25)
+
+**PL**
+- Sonda OBD pokazuje na ekranie bieżący krok i ostatnie wiersze logu („Zamknij” chowa ekran, sonda biegnie dalej).
+
+**EN**
+- The OBD probe shows the current step and the last log lines on screen (“Zamknij” hides the screen, the probe keeps running).
+
 ## 0.6.9 (2026-12-25)
 
 **PL**

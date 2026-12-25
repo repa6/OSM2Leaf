@@ -13,6 +13,8 @@
  * kolejka ma jednego czytelnika, więc otwiera się tylko te, których nikt nie trzyma. Te zrzucamy surowo.
  * NIE używamy: wybierania numeru (37), ACC-OFF (2, 3, 121, 122), testów sprzętu (103-105, 123, 124).
  *
+ * Na ekranie (płaszczyzna P5, jak ekran baterii): bieżący krok i ostatnie wiersze logu; "Zamknij" chowa ekran,
+ * sonda biegnie dalej. Po końcu ekran zostaje 60 s. Przy wyładowaniu ekran i dotyk wracają do nawigacji.
  * Plik \SystemSD\WBOBD.TXT (opcjonalny):
  *   1. linia: adres adaptera, np. 00:1D:A5:68:98:8B (bez niego: tylko wyszukiwanie i zrzut zdarzeń)
  *   2. linia: PIN-y do sprawdzenia po przecinku (domyślnie 1234,0000,6789,1111)
@@ -22,6 +24,18 @@ IMPORT(CreateThread); IMPORT(CloseHandle); IMPORT(FreeLibraryAndExitThread); IMP
 IMPORT(CreateFileW); IMPORT(WriteFile); IMPORT(ReadFile); IMPORT(SetFilePointer); IMPORT(DeviceIoControl);
 IMPORT(GetLastError); IMPORT(GetLocalTime); IMPORT(GetTickCount); IMPORT(SetCommTimeouts); IMPORT(PurgeComm);
 IMPORT(InitializeCriticalSection); IMPORT(EnterCriticalSection); IMPORT(LeaveCriticalSection);
+IMPORT(SetKMode); IMPORT(AllocPhysMem); IMPORT(FreePhysMem); IMPORT(CeSetThreadPriority);
+IMPORT(FindWindowW); IMPORT(SetWindowLongW); IMPORT(GetWindowLongW); IMPORT(CallWindowProcW);
+#include "fonts.h"
+#define C_BLACK 0x0000
+#define C_TEXT  0xe73c
+#define C_GREY  0x9d14
+#define C_LINE  0x2945
+#define C_CYAN  0x065f
+#define C_GREEN 0x068d
+#define C_AMBER 0xfd80
+#define C_RED2  0xfb4c
+static void etap(const char *s, u16 kol);
 
 #define BTIO(n) (0x80192000u + 4u * (n))
 static void *g_self;
@@ -46,6 +60,18 @@ static void flush(void)
     }
     CE(LeaveCriticalSection, U(g_cs));
 }
+/* ostatnie wiersze logu na ekran */
+#define NEKR 13
+static char g_ekr[NEKR][84]; static volatile u32 g_nekr, g_zmiana;
+static char g_etap[64]; static volatile u16 g_etap_kol;
+static void na_ekran(const char *s, int n)
+{
+    char *d = g_ekr[g_nekr % NEKR]; int k = 0;
+    while (n > 0 && *s == ' ') { s++; n--; }
+    for (int i = 0; i < n && k < 83; i++) d[k++] = s[i];
+    d[k] = 0; g_nekr++; g_zmiana++;
+}
+static int g_tylko_log;
 static void line(const char *s, int n)
 {
     char t[12]; int k = wdec(t, CE0(GetTickCount) - g_t0);
@@ -57,6 +83,7 @@ static void line(const char *s, int n)
         for (int i = 0; i < n; i++) lb[ll++] = s[i];
         lb[ll++] = '\r'; lb[ll++] = '\n';
     }
+    if (!g_tylko_log) na_ekran(s, n);
     int pelny = ll > (int)sizeof(lb) - 2048;
     CE(LeaveCriticalSection, U(g_cs));
     if (pelny) flush();
@@ -79,7 +106,7 @@ static void zrzut(const char *pref, const unsigned char *p, int len)
         for (int i = k; i < 32; i++) { b[n++] = ' '; b[n++] = ' '; }
         b[n++] = ' ';
         for (int i = 0; i < k; i++) b[n++] = (p[o + i] >= 32 && p[o + i] < 127) ? p[o + i] : '.';
-        line(b, n);
+        g_tylko_log = 1; line(b, n); g_tylko_log = 0;
     }
 }
 static u32 ioctl(int nr, const char *co, const void *in, u32 nin, void *out, u32 nout)
@@ -180,6 +207,7 @@ static int test_dun(const char *opis)
 {
     char b[80]; int n; u32 out[2] = { 0xFFFFFFFF, 0 };
     n = scpy(b, "--- DUN / ELM327: "); n += scpy(b + n, opis); line(b, n);
+    etap("Łączenie z adapterem (DUN), ATZ...", C_TEXT);
     ioctl(93, "DUN rap_connect", g_bda, 6, out, 4);
     flush();
     int jest = 0;
@@ -199,7 +227,8 @@ static int test_dun(const char *opis)
         flush();
     }
     if (jest) {
-        txt("  ADAPTER ODPOWIADA");
+        txt("ADAPTER ODPOWIADA");
+        etap("Adapter odpowiada, odczyt ELM327...", C_GREEN);
         elm(c, "ATE0\r", 1500); elm(c, "ATI\r", 1500); elm(c, "AT@1\r", 1500); elm(c, "ATRV\r", 1500);
         elm(c, "ATSP0\r", 1500); elm(c, "0100\r", 6000); elm(c, "ATDP\r", 1500);
     } else txt("  brak odpowiedzi adaptera");
@@ -209,10 +238,229 @@ static int test_dun(const char *opis)
     return jest;
 }
 
+/* ---------------- ekran (płaszczyzna P5, jak leafspy.c / ladowarki.c) ---------------- */
+#define W 800
+#define H 480
+#define DU 0xfff80000u
+#define R(o) (*(volatile u32 *)(DU + (o)))
+#define DPPR 0x18
+#define DPTSR 0x11004
+#define PL(n, o) R((n) * 0x100 + (o))
+#define MYPL 5
+#define MYNIB (0x8 | (MYPL - 1))
+#define NSAVE 40
+#define ZX (W - 18 - 128)
+#define ZY 8
+static volatile u16 *fb;
+static u32 fbva, fbphys[2], cur;
+static volatile u32 g_want, g_visible, g_front, g_kstop, g_kzyje, g_tap, g_tapx, g_tapy, g_koniec;
+static u32 g_aui, g_auiold;
+static void fill(int x, int y, int w, int h, u16 c)
+{
+    if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x; if (y + h > H) h = H - y;
+    for (int j = y; j < y + h; j++) { volatile u16 *q = fb + j * W + x; for (int i = 0; i < w; i++) q[i] = c; }
+}
+static void frame(int x, int y, int w, int h, int t, u16 c)
+{ fill(x, y, w, t, c); fill(x, y + h - t, w, t, c); fill(x, y, t, h, c); fill(x + w - t, y, t, h, c); }
+static u16 blend(u16 bg, u16 fg, int a)
+{
+    int rb = (bg >> 11) & 31, gb = (bg >> 5) & 63, bb = bg & 31;
+    int rf = (fg >> 11) & 31, gf = (fg >> 5) & 63, bf = fg & 31;
+    return (((rb * (15 - a) + rf * a) / 15) << 11) | (((gb * (15 - a) + gf * a) / 15) << 5) | ((bb * (15 - a) + bf * a) / 15);
+}
+static const glyph_t *findg(const font_t *f, int cp)
+{
+    int lo = 0, hi = f->n - 1;
+    while (lo <= hi) { int m = (lo + hi) / 2; if (f->g[m].cp == cp) return &f->g[m]; if (f->g[m].cp < cp) lo = m + 1; else hi = m - 1; }
+    return 0;
+}
+static int utf8(const char **s)
+{
+    const unsigned char *q = (const unsigned char *)*s; int c = *q++;
+    if (c >= 0xe0) { c = ((c & 15) << 12) | ((q[0] & 63) << 6) | (q[1] & 63); q += 2; }
+    else if (c >= 0xc0) { c = ((c & 31) << 6) | (q[0] & 63); q += 1; }
+    *s = (const char *)q; return c;
+}
+static int gadv(const font_t *f, int cp) { const glyph_t *g = findg(f, cp); if (!g) g = findg(f, '?'); return g ? g->adv : 0; }
+static int glyph(const font_t *f, int x, int y, int cp, u16 fg)
+{
+    const glyph_t *g = findg(f, cp);
+    if (!g) { g = findg(f, '?'); if (!g) return x; }
+    const unsigned char *d = f->data + g->off;
+    int k = 0;
+    for (int j = 0; j < g->h; j++) {
+        int yy = y + g->yo + j;
+        for (int i = 0; i < g->w; i++, k++) {
+            int a = (d[k >> 1] >> ((k & 1) * 4)) & 15, xx = x + g->xo + i;
+            if (!a || xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+            fb[yy * W + xx] = a == 15 ? fg : blend(C_BLACK, fg, a);
+        }
+    }
+    return x + g->adv;
+}
+static int text(const font_t *f, int x, int y, const char *s, int maxw, u16 fg)
+{
+    int x0 = x;
+    while (*s) { const char *q = s; int cp = utf8(&q); if (maxw && x - x0 + gadv(f, cp) > maxw) break; x = glyph(f, x, y, cp, fg); s = q; }
+    return x;
+}
+static int twidth(const font_t *f, const char *s) { int w = 0; while (*s) w += gadv(f, utf8(&s)); return w; }
+static void etap(const char *s, u16 kol)
+{
+    int n = 0; while (s[n] && n < 63) { g_etap[n] = s[n]; n++; } g_etap[n] = 0; g_etap_kol = kol; g_zmiana++;
+}
+static void render(void)
+{
+    fill(0, 0, W, H, C_BLACK);
+    text(&f22b, 18, 14, "SONDA OBD", 0, C_CYAN);
+    if (g_jest_bda) { char b[40]; int n = scpy(b, "adapter "); n += bda_txt(b + n, g_bda); b[n] = 0; text(&f20m, 200, 16, b, ZX - 220, C_GREY); }
+    else text(&f20m, 200, 16, "tylko wyszukiwanie", ZX - 220, C_GREY);
+    frame(ZX, ZY, 128, 38, 2, C_GREY);
+    text(&f20m, ZX + (128 - twidth(&f20m, "Zamknij")) / 2, ZY + 6, "Zamknij", 0, C_GREY);
+    fill(18, 50, W - 36, 2, C_LINE);
+    text(&f26m, 18, 64, g_etap, W - 36, g_etap_kol);
+    fill(18, 106, W - 36, 1, C_LINE);
+    u32 n = g_nekr, od = n > NEKR ? n - NEKR : 0;
+    int y = 116;
+    for (u32 i = od; i < n; i++, y += 27) {
+        const char *s = g_ekr[i % NEKR];
+        u16 c = C_TEXT;
+        if (s[0] == 'W' && s[1] == 'Y') c = C_AMBER;
+        else if (s[0] == 'A' && s[1] == 'D') c = C_GREEN;
+        else if (s[0] == '-') c = C_CYAN;
+        else if (s[0] == 'e' && s[1] == 'l') c = C_GREY;
+        text(&f20m, 18, y, s, W - 36, c);
+    }
+}
+static u32 aui_hook(u32 hwnd, u32 msg, u32 wp, u32 lp)
+{
+    if (g_visible && msg >= 0x200 && msg <= 0x202) {
+        if (msg == 0x201) { g_tapx = lp & 0xffff; g_tapy = lp >> 16; g_tap = 1; }
+        return 0;
+    }
+    return CE(CallWindowProcW, g_auiold, hwnd, msg, wp, lp);
+}
+static u32 s8[NSAVE], sdptsr;
+static volatile u32 mydppr, navdppr;
+static u32 strip_me(u32 v)
+{
+    u32 o = 0; int k = 0;
+    for (int i = 0; i < 8; i++) { u32 nb = (v >> (i * 4)) & 0xf; if (nb == MYNIB) continue; o |= nb << (k * 4); k++; }
+    return o;
+}
+static u32 with_me(u32 nav) { return (strip_me(nav) << 4) | MYNIB; }
+static void plane_regs(u32 dsa)
+{
+    static const u16 off[] = { 0x04, 0x10, 0x14, 0x18, 0x1c, 0x30, 0x34, 0x08, 0x90 };
+    const u32 val[] = { W, W, H, 0, 0, 0, 0, 0xff, 0 };
+    for (int i = 0; i < 9; i++) if (PL(MYPL, off[i]) != val[i]) PL(MYPL, off[i]) = val[i];
+    if (PL(MYPL, 0x20) != fbphys[0] && PL(MYPL, 0x20) != fbphys[1]) PL(MYPL, 0x20) = dsa;
+    if (PL(MYPL, 0x00) != 0x4001) PL(MYPL, 0x00) = 0x4001;
+}
+static void plane_show(void)
+{
+    for (int i = 0; i < NSAVE; i++) s8[i] = PL(MYPL, i * 4);
+    navdppr = strip_me(R(DPPR)); sdptsr = R(DPTSR);
+    PL(MYPL, 0x20) = g_front; plane_regs(g_front);
+    R(DPTSR) = sdptsr & ~(1u << (MYPL - 1));
+    mydppr = with_me(navdppr); R(DPPR) = mydppr;
+}
+static void plane_hide(void)
+{
+    R(DPPR) = navdppr; R(DPTSR) = sdptsr;
+    for (int i = NSAVE - 1; i >= 0; i--) PL(MYPL, i * 4) = s8[i];
+}
+static u32 keeper(void *arg)
+{
+    CE(SetKMode, 1);
+    while (!g_kstop || g_visible) {
+        int chce = g_want && !g_kstop;
+        if (chce != (int)g_visible) {
+            if (chce) { plane_show(); g_visible = 1; } else { g_visible = 0; plane_hide(); }
+        }
+        if (g_visible) {
+            u32 d = R(DPPR);
+            if (d != mydppr) {
+                u32 mask = 0;
+                for (int i = 0; i < 8; i++) if (((d ^ mydppr) >> (i * 4)) & 0xf) mask |= 0xfu << (i * 4);
+                navdppr = (navdppr & ~mask) | (d & mask);
+                mydppr = with_me(navdppr); R(DPPR) = mydppr;
+            }
+            if (R(DPTSR) & (1u << (MYPL - 1))) R(DPTSR) &= ~(1u << (MYPL - 1));
+            if (PL(MYPL, 0x20) != g_front) PL(MYPL, 0x20) = g_front;
+            plane_regs(g_front);
+        }
+        CE(Sleep, 1);
+    }
+    g_kzyje = 0;
+    return 0;
+}
+/* wątek ekranu: rysuje przy zmianie, obsługuje "Zamknij", po końcu sondy chowa ekran po 60 s */
+static volatile u32 g_rzyje, g_rstop;
+static u32 rysownik(void *arg)
+{
+    u32 widz = 0xffffffff, tkon = 0;
+    CE(SetKMode, 1);
+    while (!g_rstop) {
+        if (g_tap) {
+            g_tap = 0;
+            if (g_tapx >= ZX - 4 && g_tapx < ZX + 132 && g_tapy < ZY + 46) g_want = 0;
+        }
+        if (g_koniec && !tkon) tkon = CE0(GetTickCount);
+        if (tkon && CE0(GetTickCount) - tkon > 60000) g_want = 0;
+        if (g_visible && g_zmiana != widz) {
+            widz = g_zmiana;
+            fb = (volatile u16 *)(0xa0000000u | fbphys[cur]);
+            render();
+            g_front = fbphys[cur]; cur ^= 1;
+        }
+        CE(Sleep, 150);
+    }
+    g_rzyje = 0;
+    return 0;
+}
+static int ekran_start(void)
+{
+    if (!(PL(1, 0x10) == W && PL(1, 0x14) == H && !(PL(MYPL, 0x00) & 0x3))) { txt("ekran: P5 zajeta (inny ekran otwarty?) - tylko log"); return 0; }
+    u32 phys = 0;
+    fbva = CE(AllocPhysMem, W * H * 2 * 2, 0x04 | 0x200, 0, 0, U(&phys));
+    if (!fbva || !phys) { txt("ekran: brak pamieci - tylko log"); return 0; }
+    fbphys[0] = phys & 0x1ffffff0u; fbphys[1] = (phys + W * H * 2) & 0x1ffffff0u;
+    cur = 0; fb = (volatile u16 *)(0xa0000000u | fbphys[0]); render(); g_front = fbphys[0]; cur = 1;
+    g_aui = CE(FindWindowW, U(L"AUIAPP"), 0);
+    if (g_aui) g_auiold = CE(SetWindowLongW, g_aui, (u32)-4, U(aui_hook));
+    g_kzyje = 1; g_rzyje = 1;
+    u32 h = CE(CreateThread, 0, 0, U(keeper), 0, 0, 0);
+    if (h) { CE(CeSetThreadPriority, h, 150); CE(CloseHandle, h); } else g_kzyje = 0;
+    h = CE(CreateThread, 0, 0, U(rysownik), 0, 0, 0);
+    if (h) CE(CloseHandle, h); else g_rzyje = 0;
+    g_want = 1;
+    txt(g_auiold ? "ekran: widoczny, dotyk ok" : "ekran: widoczny, bez dotyku");
+    return 1;
+}
+/* 1 = można wyładować DLL */
+static int ekran_stop(void)
+{
+    if (!fbva) return 1;
+    g_koniec = 1;
+    while (g_want) CE(Sleep, 200);                 /* "Zamknij" albo 60 s */
+    g_kstop = 1; g_rstop = 1;
+    for (int t = 0; t < 100 && (g_kzyje || g_rzyje); t++) CE(Sleep, 20);
+    int ok = !g_kzyje && !g_rzyje;
+    if (g_auiold) {
+        if (CE(GetWindowLongW, g_aui, (u32)-4) == U(aui_hook)) CE(SetWindowLongW, g_aui, (u32)-4, g_auiold);
+        else ok = 0;                               /* ktoś podpiął się za nami: zostajemy w pamięci */
+    }
+    if (ok) CE(FreePhysMem, fbva);
+    return ok;
+}
+
 static u32 worker(void *arg)
 {
     char b[120]; int n; u16 st[8];
     CE(InitializeCriticalSection, U(g_cs));
+    CE(SetKMode, 1);                           /* rejestry wyświetlacza (DU) */
     g_t0 = CE0(GetTickCount);
     CE(GetLocalTime, U(st));
     n = scpy(b, "=== WB obd "); n += wdec(b + n, st[0]); b[n++] = '-'; n += wdec(b + n, st[1]); b[n++] = '-';
@@ -221,6 +469,8 @@ static u32 worker(void *arg)
     n = scpy(b, "adapter: "); if (g_jest_bda) n += bda_txt(b + n, g_bda); else n += scpy(b + n, "brak w WBOBD.TXT (tylko wyszukiwanie)");
     n += scpy(b + n, "  PIN-y:"); for (int i = 0; i < g_npin; i++) { b[n++] = ' '; n += scpy(b + n, g_piny[i]); }
     line(b, n);
+    etap("Start", C_TEXT);
+    ekran_start();
 
     /* kolejki zdarzeń: otwieramy te, które są wolne */
     for (int i = 1; i <= 9; i++) {
@@ -231,29 +481,33 @@ static u32 worker(void *arg)
         else { n += scpy(b + n, "otwarty"); if (g_io == 0xFFFFFFFF) g_io = g_h[i]; }
         line(b, n);
     }
-    if (g_io == 0xFFFFFFFF) { txt("brak dostepu do BT_MGR - koniec"); goto koniec; }
+    if (g_io == 0xFFFFFFFF) { etap("Koniec: brak dostępu do Bluetooth", C_RED2); txt("brak dostepu do BT_MGR - koniec"); goto koniec; }
     for (int i = 1; i <= 9; i++)
         if (g_h[i] != 0xFFFFFFFF) { g_zyje[i] = 1; u32 h = CE(CreateThread, 0, 0, U(czytelnik), (u32)i, 0, 0); if (h) CE(CloseHandle, h); else g_zyje[i] = 0; }
     flush();
 
     /* 1. wyszukiwanie (ok. 10 s) */
     txt("--- wyszukiwanie urzadzen");
+    etap("Wyszukiwanie urządzeń (ok. 14 s)...", C_TEXT);
     { unsigned char in[4] = { 0, 8, 10, 0 }; u32 out = 0xFFFFFFFF; ioctl(11, "StartInquiry", in, 3, &out, 4); }
     for (int s = 0; s < 14; s++) { CE(Sleep, 1000); flush(); }
 
-    if (!g_jest_bda) { txt("wpisz adres adaptera do WBOBD.TXT, zeby sprawdzic parowanie i polaczenie"); goto koniec; }
+    if (!g_jest_bda) { etap("Koniec: bez adresu adaptera tylko wyszukiwanie", C_AMBER); txt("wpisz adres adaptera do WBOBD.TXT, zeby sprawdzic parowanie i polaczenie"); goto koniec; }
 
     /* 2. usługi adaptera (SDP) */
     txt("--- uslugi adaptera (SDP)");
+    etap("Usługi adaptera (SDP)...", C_TEXT);
     { u32 out = 0xFFFFFFFF; ioctl(24, "StartSearchService", g_bda, 6, &out, 4); }
     for (int s = 0; s < 8; s++) { CE(Sleep, 1000); flush(); }
 
     /* 3. może już sparowany (poprzedni przebieg) */
-    if (test_dun("bez parowania (moze juz sparowany)")) goto koniec;
+    if (test_dun("bez parowania (moze juz sparowany)")) { etap("Adapter działa (był już sparowany)", C_GREEN); goto koniec; }
 
     /* 4. parowanie z kolejnymi PIN-ami, po każdym próba połączenia */
     for (int p = 0; p < g_npin; p++) {
         n = scpy(b, "--- parowanie, PIN "); n += scpy(b + n, g_piny[p]); line(b, n);
+        { char e[64]; int k = scpy(e, "Parowanie, PIN "); k += scpy(e + k, g_piny[p]); k += scpy(e + k, " ("); k += wdec(e + k, p + 1);
+          e[k++] = '/'; k += wdec(e + k, g_npin); k += scpy(e + k, ")..."); e[k] = 0; etap(e, C_TEXT); }
         unsigned char in[28]; for (int i = 0; i < 28; i++) in[i] = 0;
         for (int i = 0; i < 6; i++) in[i] = g_bda[i];
         int dl = scpy((char *)in + 6, g_piny[p]); in[23] = (unsigned char)dl;
@@ -277,10 +531,12 @@ static u32 worker(void *arg)
         }
         if (test_dun("po parowaniu")) {
             n = scpy(b, "WYNIK: adapter dziala, PIN "); n += scpy(b + n, g_piny[p]); line(b, n);
+            { char e[64]; int k = scpy(e, "Adapter działa, PIN "); k += scpy(e + k, g_piny[p]); e[k] = 0; etap(e, C_GREEN); }
             goto koniec;
         }
     }
     txt("WYNIK: zaden PIN nie dal polaczenia (zobacz zdarzenia wyzej)");
+    etap("Koniec: żaden PIN nie dał połączenia", C_AMBER);
 
 koniec:
     g_stop = 1;
@@ -294,9 +550,10 @@ koniec:
           CE(CloseHandle, g_h[i]);
       }
       for (int t = 0; t < 40 && zyja; t++) { zyja = 0; for (int i = 1; i <= 9; i++) zyja |= g_zyje[i]; if (zyja) CE(Sleep, 50); }
-      txt("=== koniec");
+      txt("=== koniec (Zamknij chowa ekran)");
       flush();
-      if (zyja) return 0;                  /* wątek czytający jeszcze żyje: DLL zostaje w pamięci */
+      int wolno = ekran_stop();
+      if (zyja || !wolno) return 0;        /* jakiś wątek albo podpięcie do okna zostało: DLL zostaje w pamięci */
     }
     CE(FreeLibraryAndExitThread, U(g_self), 0);
     return 0;
