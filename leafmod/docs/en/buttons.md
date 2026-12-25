@@ -27,6 +27,7 @@ system). The battery screen can be on one button only, and so can the chargers s
 | **Service menu** | System Diagnostic Menu in one press instead of MAP×3, POWER×2, MAP | `wb_zdarzenie.dll` |
 | **Modem probe** | TCU modem test: RAS, `AT+CSQ`, `AT+COPS?`…, connection, ping, DNS, page download; output in `WBn.LOG` and `WBNET.HTM` | `wb_modem.dll` |
 | **BT/USB probe** | diagnostics for leafmod development | `wb_sonda.dll` |
+| **OBD adapter probe (Bluetooth)** | tests whether the radio connects to a classic OBD adapter (ELM327, SPP) while the phone stays connected: device search, the adapter's services, pairing with a list of PINs (default 1234, 0000, 6789, 1111), a serial link over the DUN profile (`COM8:`) and ELM327 commands (`ATZ`, `ATI`, `ATRV`, `0100`). The wizard writes the adapter address and PINs to `WBOBD.TXT`; without an address the probe only searches. One run takes up to about 4 minutes, the result is in `WBOBD.LOG`. Nothing is stored in the radio permanently except a possible pairing with the adapter | `wb_obd.dll` |
 | **DOOM** | see [DOOM](doom.md) | `wb_doom.dll` + `DOOM\` |
 
 ### Assistant: phone limitations

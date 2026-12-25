@@ -4,7 +4,7 @@
 # Build all card programs into ../zasoby. Reproducible: same sources, byte-identical files.
 set -e
 TU=$(cd "$(dirname "$0")" && pwd); Z="$TU/../zasoby"
-for x in alerty asystent kanal leafspy modem sonda start veup zdarzenie; do
+for x in alerty asystent kanal leafspy modem obd sonda start veup zdarzenie; do
   python3 "$TU/mkpe.py" -o "$Z/dll/wb_$x.dll" "$TU/$x.c"
 done
 # ekran ładowarek z TLS: BearSSL (bearssl.sh pobiera źródła i robi zewn/libbearssl-ce.a)

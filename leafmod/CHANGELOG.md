@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.9 (2026-12-25)
+
+**PL**
+- Nowa funkcja przycisku: sonda adaptera OBD przez Bluetooth (wyszukiwanie, parowanie z listą PIN-ów, łącze DUN `COM8:`, komendy ELM327). Do testu, czy radio obsłuży adapter obok telefonu.
+
+**EN**
+- New button function: Bluetooth OBD adapter probe (search, pairing with a list of PINs, DUN link `COM8:`, ELM327 commands). A test of whether the radio can use an adapter alongside the phone.
+
 ## 0.6.8 (2026-12-24)
 
 **PL**

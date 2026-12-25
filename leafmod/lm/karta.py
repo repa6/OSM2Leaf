@@ -33,10 +33,12 @@ AKCJE = [
     ('serwis', 'Menu serwisowe (System Diagnostic Menu)'),
     ('modem', 'Sonda modemu TCU i internetu (do testów)'),
     ('sonda', 'Sonda diagnostyczna BT/USB (do testów)'),
+    ('obd', 'Sonda adaptera OBD przez Bluetooth: wyszukiwanie, PIN-y, ELM327 (do testów)'),
     ('doom', 'DOOM (wersja shareware, sterowanie dotykiem; tylko na postoju)'),
 ]
 DLL = {'bateria': 'wb_leafspy.dll', 'ladowarki': 'wb_ladowarki.dll', 'kanal': 'wb_kanal.dll', 'sonda': 'wb_sonda.dll', 'asystent': 'wb_asystent.dll',
-       'serwis': 'wb_zdarzenie.dll', 'modem': 'wb_modem.dll', 'doom': 'wb_doom.dll'}
+       'serwis': 'wb_zdarzenie.dll', 'modem': 'wb_modem.dll', 'doom': 'wb_doom.dll', 'obd': 'wb_obd.dll'}
+PINY_OBD = '1234,0000,6789,1111'
 NAZWA_ZLACZ = {'chademo': 'CHAdeMO', 'ccs': 'CCS', 'ac': 'AC gniazdo Type 2 (własny kabel)',
                'ac_t1': 'AC z kablem Type 1', 'ac_t2_kabel': 'AC z kablem Type 2 (nie do Leafa ZE0)'}
 PARAM_TXT = {'serwis': '0x872,0xbaf'}     # zdarzenia ScreenState: MAP, potem SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK
@@ -63,6 +65,8 @@ def opis_akcji(a):
         return 'menu serwisowe'
     if a['akcja'] == 'modem':
         return 'sonda modemu'
+    if a['akcja'] == 'obd':
+        return 'sonda OBD (%s)' % (a.get('adres') or 'tylko wyszukiwanie')
     if a['akcja'] == 'doom':
         return 'DOOM'
     return dict(AKCJE)[a['akcja']]
@@ -175,6 +179,20 @@ def menu_przyciski(plan, Z):
             przyc[w] = {'akcja': 'kanal', 'nr': int(nr)}
         elif a == 'ladowarki':
             przyc[w] = {'akcja': 'ladowarki', 'zlacza': wybor_zlaczy((przyc.get(w) or {}).get('zlacza'))}
+        elif a == 'obd':
+            st = przyc.get(w) or {}
+            ad = ui.tekst('Adres Bluetooth adaptera OBD, np. 00:1D:A5:68:98:8B\n'
+                          '(puste = tylko wyszukiwanie; adres pokaże też log z wyszukiwania):', st.get('adres', '')).strip().upper()
+            if ad and not re.fullmatch(r'[0-9A-F]{2}([:-]?[0-9A-F]{2}){5}', ad):
+                ui.info('Adres to 12 cyfr szesnastkowych, np. 00:1D:A5:68:98:8B.')
+                continue
+            if ad:
+                ad = ':'.join(re.findall(r'[0-9A-F]{2}', ad))
+            piny = ui.tekst('PIN-y do sprawdzenia po przecinku:', st.get('piny', PINY_OBD)).replace(' ', '')
+            if not re.fullmatch(r'[0-9A-Za-z]{1,16}(,[0-9A-Za-z]{1,16}){0,7}', piny):
+                ui.info('Najwyżej 8 PIN-ów po przecinku, każdy do 16 znaków.')
+                continue
+            przyc[w] = {'akcja': 'obd', 'adres': ad, 'piny': piny}
         else:
             przyc[w] = {'akcja': a}
 
@@ -580,6 +598,13 @@ def _przyciski(img, plan, log, Z):
             with open(txt, 'w') as f:
                 f.write(p + '\r\n')
             args += ['--put', '%s.TXT=%s' % (slot.upper(), txt)]
+    obd = [v for v in przyc.values() if (v or {}).get('akcja') == 'obd']
+    if obd:
+        # sonda OBD: adres adaptera i PIN-y w \SystemSD\WBOBD.TXT (bez adresu: tylko wyszukiwanie)
+        txt = os.path.join(tmp, 'WBOBD.TXT')
+        with open(txt, 'w') as f:
+            f.write('%s\r\n%s\r\n' % (obd[0].get('adres') or '-', obd[0].get('piny') or PINY_OBD))
+        args += ['--put', 'WBOBD.TXT=%s' % txt]
     K.py(*args, log=log, opis='łatka przycisków i programy na karcie')
     if any(a == 'doom' for a, _ in sloty.values()):
         _doom(img, log)

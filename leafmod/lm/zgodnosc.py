@@ -26,7 +26,7 @@ NAZWY = {
     'btn:range': 'niebieski przycisk', 'btn:ev': 'przycisk ZERO EMISSION',
     'akcja:bateria': 'ekran baterii + rejestrator CAN', 'akcja:ladowarki': 'ładowarki w pobliżu', 'akcja:kanal': 'kanał CARWINGS',
     'akcja:asystent': 'asystent głosowy telefonu', 'akcja:serwis': 'menu serwisowe',
-    'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:doom': 'DOOM',
+    'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:obd': 'sonda adaptera OBD', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
     'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:skorka': 'skórki i polskie menu',
@@ -78,7 +78,7 @@ def sprawdz(img):
         O['akcja:kanal'] = tuple(zd)
     O['akcja:serwis'] = tuple(zd)
     O['akcja:asystent'] = tuple(F.get('asystent', ('niemozliwe', '?')))
-    for a in ('modem', 'sonda', 'doom'):
+    for a in ('modem', 'sonda', 'doom', 'obd'):
         O['akcja:' + a] = _niesprawdzone(Z, 'ogólne funkcje systemu')
 
     # łatki
