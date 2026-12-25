@@ -114,6 +114,34 @@ def zapisz_wav(p, pcm, sr=RATE):
     os.replace(tmp, p)
 
 
+PASMO_HZ = 5000     # radio oddaje mowę mniej więcej do 5 kHz (nagranie z auta 25.12)
+
+
+def pasmo(pcm, hz=PASMO_HZ, sr=RATE):
+    """Filtr dolnoprzepustowy (FIR, liniowa faza) przed kodowaniem na kartę. Syntezatory (Gemini)
+    mają głośne „s/ś/sz” w paśmie 8-11 kHz, którego radio nie odtwarza: ADPCM przy takim sygnale
+    gubi się, a w aucie wychodzą z tego stuknięcia i szum na początku słów („skręć”)."""
+    import numpy as np
+    n = 255
+    k = np.arange(n) - (n - 1) / 2
+    h = np.sinc(2 * hz / sr * k) * np.kaiser(n, 8.0)
+    h /= h.sum()
+    y = np.convolve(np.asarray(pcm, dtype=np.float64), h, mode='same')
+    return [int(v) for v in np.clip(np.round(y), -32768, 32767)]
+
+
+def cmd_pasmo(a):
+    """Kopia katalogu klipów NNN.wav przepuszczona przez filtr pasma (do budowy karty)."""
+    os.makedirs(a.wynik, exist_ok=True)
+    n = 0
+    for f in sorted(os.listdir(a.katalog)):
+        if f[:3].isdigit() and f.endswith('.wav'):
+            pcm, sr = czytaj_wav(os.path.join(a.katalog, f))
+            zapisz_wav(os.path.join(a.wynik, f), pasmo(przelicz(pcm, sr), a.hz), RATE)
+            n += 1
+    print('filtr %d Hz: %d klipów -> %s' % (a.hz, n, a.wynik))
+
+
 def mowa_s(pcm, sr):
     if not pcm:
         return 0.0
@@ -598,6 +626,10 @@ def main():
     p.add_argument('--nadpisz', action='store_true')
     p.add_argument('--teksty')
     sub.add_parser('lista')
+    p = sub.add_parser('pasmo')
+    p.add_argument('katalog')
+    p.add_argument('-o', '--wynik', required=True)
+    p.add_argument('--hz', type=int, default=PASMO_HZ)
     for nazwa in ('sprawdz', 'odsluch'):
         p = sub.add_parser(nazwa)
         p.add_argument('nazwa')
@@ -605,7 +637,7 @@ def main():
         p.add_argument('-o', '--wynik')
     a = ap.parse_args()
     {'silniki': cmd_silniki, 'probka': cmd_probka, 'nagraj': cmd_nagraj, 'importuj': cmd_importuj,
-     'lista': cmd_lista, 'sprawdz': cmd_sprawdz, 'odsluch': cmd_odsluch}[a.cmd](a)
+     'lista': cmd_lista, 'pasmo': cmd_pasmo, 'sprawdz': cmd_sprawdz, 'odsluch': cmd_odsluch}[a.cmd](a)
 
 
 if __name__ == '__main__':

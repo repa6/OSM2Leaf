@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.13 (2026-12-25)
+
+**PL**
+- Lektor: przed kodowaniem na kartę klipy przechodzą przez filtr dolnoprzepustowy 5 kHz (`lektor.py pasmo`). Głos Gemini ma bardzo głośne „s/ś/sz” w paśmie 8-11 kHz, którego radio nie odtwarza; ADPCM gubił się na nich i w aucie słychać było stuknięcia i szum na początku słów (nagranie z auta: początek „skręć w lewo/prawo”).
+
+**EN**
+- Voice: clips go through a 5 kHz low-pass filter before they are encoded for the card (`lektor.py pasmo`). The Gemini voice has very loud sibilants at 8-11 kHz, which the unit does not play; ADPCM lost track on them and the car played clicks and hiss at the start of words.
+
 ## 0.6.12 (2026-12-25)
 
 **PL**

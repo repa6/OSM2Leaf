@@ -487,6 +487,10 @@ def _lektor(img, log, en, paczka=PACZKA_PIPER):
                     shutil.copy2(os.path.join(d, f), os.path.join(razem, f))
         wavs = razem
         print('  lektor: paczka %s%s' % (paczka, '' if pelna else ' + brakujące klipy z Pipera'))
+    pasmo = os.path.join(w, 'wavs-pasmo')       # bez 5-11 kHz: radio ich nie gra, a psuły ADPCM (stuknięcia)
+    shutil.rmtree(pasmo, ignore_errors=True)
+    K.py(K.narzedzie('lektor.py'), 'pasmo', wavs, '-o', pasmo, log=log, opis='filtr pasma klipów')
+    wavs = pasmo
     K.run([vp, _olt('gid_voice.py'), 'build', os.path.join(w, 'SBE00000.GID'), '--tsv', tsv, '--wav-dir', wavs,
            '-o', os.path.join(w, 'SIT00000.GID'), '--rename', 'IT'], log=log, opis='pakiet komunikatów (IT)')
     K.py(_olt('speech_swap.py'), 'rename', os.path.join(w, 'TBE00000.TTS'), '--src', 'BE', '--dst', 'IT', '-o',
