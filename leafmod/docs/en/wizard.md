@@ -41,7 +41,7 @@ Known problems handled automatically:
    | Polish voice | navigation prompts in Polish (Piper, `gosia` voice) in place of Italian; optionally also in place of English |
    | Chain icons | icons of Orlen, BP, Biedronka, Żabka, IKEA, McDonald's… on the map |
    | Petrol stations | petrol stations always visible on the map |
-   | Leaf marker | the car on the map as a Leaf seen from above |
+   | Leaf marker | the car on the map as a Leaf seen from above: a black Leaf ZE0 (big headlamps, charge-port lid, light outline) or the earlier green one |
    | Unlock from the menu | Settings > Others > “Unlock Map SD Card” instead of formatting slot A |
    | Self-lock | the card locks itself to the car on first insertion (update mode) |
    | HA alerts | a bar with Home Assistant alerts, see [alerts](ha-alerts.md) |

@@ -295,6 +295,10 @@ def menu_latki(plan, Z):
         lt['lektor'] = True
     if lt.get('ladowarki_menu'):
         lt['ladowarki_zlacza'] = wybor_zlaczy(lt.get('ladowarki_zlacza'))
+    if lt.get('znacznik'):
+        lt['znacznik_kolor'] = ui.wybor_jednego('Znacznik auta:', [
+            ('czarny', 'Leaf ZE0, czarny (duże reflektory, klapka ładowania, jasny obrys)'),
+            ('zielony', 'zielony Leaf z OSM2Leaf (dawny)')], lt.get('znacznik_kolor', 'czarny'))
     if lt.get('lektor'):
         lt['lektor_paczka'] = ui.wybor_jednego('Lektor (paczki robi i importuje narzedzia/lektor.py, zobacz docs/pl/lektor.md):',
                                                paczki_lektora(), lt.get('lektor_paczka', 'piper-gosia'))
@@ -530,12 +534,21 @@ print('numeracja zgodna: %d strzałek'%len(cars))
 '''
 
 
-def _znacznik(img, log):
+def _znacznik(img, log, kolor='czarny'):
     kod, _ = K.run([sys.executable, '-c', ZNACZNIK, img, _ol()], log=log, check=False, opis='sprawdzenie numeracji')
     if kod:
         ui.uwaga('znacznik Leaf pominięty: obrazki strzałki na tej karcie są inne')
         return
-    K.py(_olt('rom_png.py'), img, 'replace', os.path.join(_ol(), 'skins', 'green-grid', 'car-leaf'), '--write', log=log, opis='zapis znacznika')
+    src = os.path.join(_ol(), 'skins', 'green-grid', 'car-leaf')
+    if kolor == 'czarny':
+        # czarny Leaf ZE0 (narzedzia/znacznik): obrazki dopasowane do miejsca strzałek na tej karcie
+        src = os.path.join(K.KARTY, 'tmp', 'znacznik-czarny')
+        kod, _ = K.py(K.narzedzie(os.path.join('znacznik', 'gen_ze0.py')), _ol(), img, src, log=log, check=False,
+                      opis='obrazki znacznika')
+        if kod:
+            ui.uwaga('czarny znacznik nie mieści się na tej karcie - zostaje zielony')
+            src = os.path.join(_ol(), 'skins', 'green-grid', 'car-leaf')
+    K.py(_olt('rom_png.py'), img, 'replace', src, '--write', log=log, opis='zapis znacznika')
 
 
 def _animacja(img, plik, log):
@@ -826,8 +839,8 @@ def zbuduj(plan):
         if kod:
             ui.uwaga('stacje paliw: sygnatura nie pasuje do tej wersji Navi.exe - pominięte')
     if lt.get('znacznik'):
-        ui.naglowek('znacznik auta: Leaf')
-        _znacznik(dst, log)
+        ui.naglowek('znacznik auta: Leaf (%s)' % lt.get('znacznik_kolor', 'czarny'))
+        _znacznik(dst, log, lt.get('znacznik_kolor', 'czarny'))
     if lt.get('odblokowanie'):
         if True:
             ui.naglowek('odblokowanie karty z menu')

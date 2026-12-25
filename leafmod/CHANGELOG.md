@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.11 (2026-12-25)
+
+**PL**
+- Znacznik auta: czarny Leaf ZE0 (własny rysunek: duże reflektory na błotnikach, klapka gniazda ładowania, przeszklenie, pionowe lampy tylne, jasny obrys widoczny na ciemnej mapie), dopasowany do miejsca strzałek na karcie (`narzedzia/znacznik`). Dawny zielony do wyboru w kreatorze.
+
+**EN**
+- Car marker: a black Leaf ZE0 (own drawing: big headlamps on the wings, charge-port lid, glasshouse, upright tail lamps, a light outline that shows on a dark map), fitted to the room of the arrows on the card (`narzedzia/znacznik`). The earlier green one can be chosen in the wizard.
+
 ## 0.6.10 (2026-12-25)
 
 **PL**

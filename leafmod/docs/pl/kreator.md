@@ -40,7 +40,7 @@ Znane kłopoty obsłużone automatycznie:
    | Polski lektor | komunikaty nawigacji po polsku (Piper, głos gosia) w miejscu włoskiego; opcjonalnie też w miejscu angielskiego |
    | Ikony sieci | ikony Orlenu, BP, Biedronki, Żabki, IKEA, McDonald's… na mapie |
    | Stacje paliw | stacje paliw zawsze widoczne na mapie |
-   | Znacznik Leaf | auto na mapie jako Leaf widziany z góry |
+   | Znacznik Leaf | auto na mapie jako Leaf widziany z góry: czarny Leaf ZE0 (duże reflektory, klapka ładowania, jasny obrys) albo dawny zielony |
    | Odblokowanie z menu | Ustawienia > Inne > „Odblokuj kartę SD z mapami” zamiast formatowania slotu A |
    | Samoblokada | karta sama blokuje się do auta przy pierwszym włożeniu (tryb aktualizacji) |
    | Alerty z HA | pasek z alertami z Home Assistanta, zobacz [alerty](alerty-ha.md) |
