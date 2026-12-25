@@ -1,9 +1,17 @@
 # Historia zmian / Changelog
 
+## 0.6.18 (2026-12-25)
+
+**PL**
+- Polskie nazwy kategorii POI także w pliku Polski REFER001/ICADM021.DAT (ma własną kopię słownika POI).
+
+**EN**
+- Polish POI category names also in Poland's own REFER001/ICADM021.DAT, which carries its own copy of the POI dictionary.
+
 ## 0.6.17 (2026-12-25)
 
 **PL**
-- Polskie nazwy kategorii POI (łatka „poi_nazwy”, domyślnie włączona): 63 kategorie i 25 rodzajów kuchni we włoskiej ramce słownika POI (REFER001/ICADM001.DAT) po polsku; struktura ramki rozpisana w `narzedzia/icadm_pl.py` (przepisanie bez zmian daje plik bajt w bajt).
+- Polskie nazwy kategorii POI (łatka „poi_nazwy”, domyślnie włączona): 63 kategorie i 25 rodzajów kuchni we włoskiej ramce słownika POI (REFER001/ICADM001.DAT i plik Polski ICADM021.DAT) po polsku; struktura ramki rozpisana w `narzedzia/icadm_pl.py` (przepisanie bez zmian daje plik bajt w bajt).
 - Kategorie POI: poprawione kody według słownika karty (1 warsztat, 55 salon samochodowy, 43 dealer Nissana, 20 sklepy - tu Action/Pepco), nowe: dealerzy Nissana (domyślnie), stadiony, biblioteki, księgarnie, domy kultury.
 
 **EN**

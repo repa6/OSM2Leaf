@@ -5,9 +5,10 @@ Polskie menu OSM2Leaf siedzi w miejscu włoskiego, więc wyszukiwarka POI pokazu
 kategorii z włoskiej ramki słownika POI (FARMACIA, STAZIONE DI SERVIZIO, RISTORANTE i rodzaje
 kuchni). To narzędzie podmienia je na polskie; marki paliw i sieci hoteli zostają.
 
-    icadm_pl.py ICADM001.DAT.cmp ICADM001.DAT.ind OUT_DIR
+    icadm_pl.py ICADMnnn.DAT.cmp ICADMnnn.DAT.ind OUT_DIR
 
-Pisze OUT_DIR/ICADM001.DAT.cmp, .ind i rozmiar.txt (rozmiar rozpakowanego pliku dla DRSTR001).
+Pisze OUT_DIR/ICADMnnn.DAT.cmp, .ind i ICADMnnn.rozmiar (rozmiar rozpakowanego pliku dla DRSTR001).
+Słownik POI ma ICADM001 i każdy plik kraju (Polska: ICADM021, przebudowany krokiem icode osm2clarion).
 
 Budowa ramki (zmierzona na karcie QSD-309-103): łańcuch kategorii, każdy rekord
 [rlen|nosub][nlen][roff 4 B][cnt][kod][nazwa][kod], terminator 12 B; dalej łańcuchy podkategorii
@@ -185,10 +186,11 @@ def main(argv):
     nowy, zm = przebuduj(d)
     os.makedirs(wy, exist_ok=True)
     c2, i2 = wrap(nowy)
-    open(os.path.join(wy, 'ICADM001.DAT.cmp'), 'wb').write(c2)
-    open(os.path.join(wy, 'ICADM001.DAT.ind'), 'wb').write(i2)
-    open(os.path.join(wy, 'rozmiar.txt'), 'w').write(str(len(nowy)))
-    print('ICADM001: %d polskich nazw kategorii i kuchni, %d -> %d B' % (zm, len(d), len(nowy)))
+    nazwa = os.path.basename(c).split('.')[0]
+    open(os.path.join(wy, nazwa + '.DAT.cmp'), 'wb').write(c2)
+    open(os.path.join(wy, nazwa + '.DAT.ind'), 'wb').write(i2)
+    open(os.path.join(wy, nazwa + '.rozmiar'), 'w').write(str(len(nowy)))
+    print('%s: %d polskich nazw kategorii i kuchni, %d -> %d B' % (nazwa, zm, len(d), len(nowy)))
     return 0
 
 

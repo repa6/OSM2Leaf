@@ -759,24 +759,34 @@ def _poi(img, log, plan, lt):
 
 
 def _poi_nazwy(img, log):
-    """polskie nazwy kategorii POI we włoskiej ramce REFER001/ICADM001.DAT (narzedzia/icadm_pl.py)"""
+    """polskie nazwy kategorii POI we włoskiej ramce słownika POI: REFER001/ICADM001.DAT i plik
+    Polski ICADM021.DAT (narzedzia/icadm_pl.py)"""
     w = os.path.join(K.KARTY, 'tmp', 'icadm')
     shutil.rmtree(w, ignore_errors=True)
     os.makedirs(w)
     off = S.partycja_fat(img)
     env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
-    for e in ('cmp', 'ind'):
-        K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::REFER001/ICADM001.DAT.' + e,
-               os.path.join(w, 'ICADM001.DAT.' + e)], log=log, env=env, opis='odczyt ICADM001.DAT.' + e)
     wy = os.path.join(w, 'pl')
-    K.py(K.narzedzie('icadm_pl.py'), os.path.join(w, 'ICADM001.DAT.cmp'), os.path.join(w, 'ICADM001.DAT.ind'), wy,
-         log=log, opis='polskie nazwy kategorii POI')
     repo = K.ustawienia()['osm2clarion']
-    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'fatedit.py'), img, '--write',
-           'REFER001:ICADM001.DAT.cmp=' + os.path.join(wy, 'ICADM001.DAT.cmp'),
-           'REFER001:ICADM001.DAT.ind=' + os.path.join(wy, 'ICADM001.DAT.ind')], log=log, cwd=repo, opis='zapis ICADM001')
-    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'drstr_refresh.py'), img,
-           'REFER001:ICADM001.DAT=' + open(os.path.join(wy, 'rozmiar.txt')).read().strip()], log=log, cwd=repo,
+    zapis, rozm = [], []
+    for nazwa in ('ICADM001', 'ICADM021'):
+        ok = True
+        for e in ('cmp', 'ind'):
+            r = subprocess.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::REFER001/%s.DAT.%s' % (nazwa, e),
+                                os.path.join(w, '%s.DAT.%s' % (nazwa, e))], env=env, capture_output=True)
+            ok = ok and r.returncode == 0
+        if not ok:
+            continue
+        K.py(K.narzedzie('icadm_pl.py'), os.path.join(w, nazwa + '.DAT.cmp'), os.path.join(w, nazwa + '.DAT.ind'), wy,
+             log=log, opis='polskie nazwy kategorii POI (%s)' % nazwa)
+        zapis += ['REFER001:%s.DAT.%s=%s' % (nazwa, e, os.path.join(wy, '%s.DAT.%s' % (nazwa, e))) for e in ('cmp', 'ind')]
+        rozm.append('REFER001:%s.DAT=%s' % (nazwa, open(os.path.join(wy, nazwa + '.rozmiar')).read().strip()))
+    if not zapis:
+        ui.uwaga('na karcie nie ma słownika POI (REFER001/ICADM001) - pominięte')
+        return
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'fatedit.py'), img, '--write', *zapis], log=log, cwd=repo,
+          opis='zapis słownika POI')
+    K.run(['uv', 'run', 'python', os.path.join(repo, 'tools', 'drstr_refresh.py'), img, *rozm], log=log, cwd=repo,
           opis='indeks plików karty')
 
 
