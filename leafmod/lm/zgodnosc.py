@@ -30,7 +30,7 @@ NAZWY = {
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
     'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:skorka': 'skórki i polskie menu',
-    'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie',
+    'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie', 'latka:radary_canard': 'fotoradary tylko z CANARD',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
 
@@ -124,6 +124,7 @@ def sprawdz(img):
         ('niemozliwe', 'skórki leafmod są zrobione z fabrycznej skórki .181, a ta karta ma inną')
     O['latka:lektor'] = _niesprawdzone(Z, 'pliki dźwiękowe na karcie')
     O['latka:ikony'] = _niesprawdzone(Z, 'plik ikon w danych mapy')
+    O['latka:radary_canard'] = _niesprawdzone(Z, 'radary w kafelkach mapy')
     O['latka:znacznik'] = _niesprawdzone(Z, 'obrazek w obrazie A')
     O['latka:animacja'] = _niesprawdzone(Z, 'animacja na wzór animacji z tej karty')
     return Z

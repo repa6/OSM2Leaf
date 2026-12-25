@@ -41,6 +41,7 @@ Known problems handled automatically:
    | Polish voice | navigation prompts in Polish (Piper, `gosia` voice) in place of Italian; optionally also in place of English |
    | Chain icons | icons of Orlen, BP, Biedronka, Żabka, IKEA, McDonald's… on the map |
    | Petrol stations | petrol stations always visible on the map |
+   | Speed cameras from CANARD only | in the Polish tiles removes all OSM cameras (old, unreliable, "check spots") and puts in the devices from the government CANARD list (fixed, average-speed start and end, red light). Direction and limit come from an OSM camera within 150 m, else both ways and 50 km/h. List: `zasoby/radary/canard.txt` (as of 2026-12-25). Outside Poland unchanged |
    | Leaf marker | the car on the map as a Leaf seen from above: a black Leaf ZE0 (big headlamps, charge-port lid, light outline) or the earlier green one |
    | Unlock from the menu | Settings > Others > “Unlock Map SD Card” instead of formatting slot A |
    | Self-lock | the card locks itself to the car on first insertion (update mode) |

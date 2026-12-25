@@ -206,6 +206,7 @@ LATKI = [
     ('lektor_en', 'Polski lektor także w miejscu angielskiego (angielskie menu + polski głos)', False),
     ('ikony', 'Ikony sieci na mapie (Orlen, BP, Biedronka, Żabka, IKEA, McDonald\'s...)', True),
     ('stacje', 'Stacje paliw zawsze widoczne na mapie', True),
+    ('radary_canard', 'Fotoradary tylko z listy CANARD (zamiast wszystkich z OSM, wśród których są stare i niepewne)', False),
     ('znacznik', 'Leaf (widok z góry) jako znacznik auta', True),
     ('odblokowanie', 'Odblokowanie karty z menu (Ustawienia > Inne, zamiast formatu slotu A)', True),
     ('samoblokada', 'Samoblokada karty do auta (raz, w trybie aktualizacji z menu serwisowego)', True),
@@ -631,6 +632,37 @@ def _przyciski(img, plan, log, Z):
          log=log, opis='kontrola przycisków')
 
 
+# kafelki MAPAL001 nad Polską: B<lat*1,5 hex>R0<100-lon hex>R, każdy 5⅓° x 8° (48-53⅓ i 53⅓-58⅔ N, 12-20 i 20-28 E)
+KAFLE_PL = ('B48R050R', 'B48R058R', 'B50R050R', 'B50R058R')
+
+
+def _radary(img, log):
+    """fotoradary w kafelkach Polski tylko z listy CANARD (zasoby/radary/canard.txt, narzedzia/radary.py)"""
+    from . import mapy
+    w = os.path.join(K.KARTY, 'tmp', 'radary')
+    shutil.rmtree(w, ignore_errors=True)
+    os.makedirs(os.path.join(w, 'we')); os.makedirs(os.path.join(w, 'wy'))
+    mapy.granice()
+    gran = os.path.join(K.OSM, 'PL-granice.geojson')
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    jest = subprocess.run(['mdir', '-b', '-i', '%s@@%d' % (img, off), '::MAPAL001'], capture_output=True, text=True,
+                          env=env).stdout.upper()
+    for c in [c for c in KAFLE_PL if c + '.DAT' in jest]:
+        K.run(['mcopy', '-o', '-n', '-i', '%s@@%d' % (img, off), '::MAPAL001/%s.DAT' % c, os.path.join(w, 'we', c + '.DAT')],
+              log=log, env=env, opis='odczyt kafelka %s' % c)
+    repo = K.ustawienia()['osm2clarion']
+    K.run(['uv', 'run', 'python', K.narzedzie('radary.py'), K.zasob('radary', 'canard.txt'), gran,
+           os.path.join(w, 'we'), os.path.join(w, 'wy'), '--raport', os.path.join(w, 'radary.json')],
+          log=log, cwd=repo, env=dict(os.environ, PYTHONPATH=os.path.join(repo, 'tools')), opis='radary CANARD w kafelkach')
+    for f in sorted(os.listdir(os.path.join(w, 'wy'))):
+        src = os.path.join(w, 'wy', f)
+        K.py(_olt('imgpatch.py'), '--image', img, '--file', 'MAPAL001/' + f, '--from', src, '--allow-resize', log=log,
+             opis='zapis %s' % f)
+        K.py(_olt('imgpatch.py'), '--image', img, '--file', 'MAPAL001/' + f, '--from', src, '--verify', log=log,
+             opis='kontrola %s' % f)
+
+
 def _ladowarki(img, log, zlacza):
     """\\SystemSD\\WBLAD.BIN: katalog stacji (EIPA + Elocity) dla ekranu ładowarek. Dane pobierane raz dziennie
     do leafmod-dane/ladowarki; bez internetu zostaje ostatni pobrany katalog."""
@@ -838,6 +870,9 @@ def zbuduj(plan):
         kod, _ = K.py(_olt('landmark_kinds.py'), 'patch', dst, '--in-place', log=log, check=False, opis='łatka Navi.exe')
         if kod:
             ui.uwaga('stacje paliw: sygnatura nie pasuje do tej wersji Navi.exe - pominięte')
+    if lt.get('radary_canard'):
+        ui.naglowek('fotoradary tylko z CANARD')
+        _radary(dst, log)
     if lt.get('znacznik'):
         ui.naglowek('znacznik auta: Leaf (%s)' % lt.get('znacznik_kolor', 'czarny'))
         _znacznik(dst, log, lt.get('znacznik_kolor', 'czarny'))

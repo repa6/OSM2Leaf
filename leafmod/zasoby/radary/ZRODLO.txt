@@ -1,0 +1,2 @@
+Zrodlo: https://www.canard.gitd.gov.pl/portal/api/fotoradar/{pp,po,pc} (mapa urzadzen CANARD, 2026-12-25),
+odpowiedz: UTF-16BE + LZString compressToUTF16; pp=punktowe, po=odcinkowe (2 punkty), pc=czerwone swiatlo.

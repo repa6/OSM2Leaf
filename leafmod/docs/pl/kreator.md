@@ -40,6 +40,7 @@ Znane kłopoty obsłużone automatycznie:
    | Polski lektor | komunikaty nawigacji po polsku (Piper, głos gosia) w miejscu włoskiego; opcjonalnie też w miejscu angielskiego |
    | Ikony sieci | ikony Orlenu, BP, Biedronki, Żabki, IKEA, McDonald's… na mapie |
    | Stacje paliw | stacje paliw zawsze widoczne na mapie |
+   | Fotoradary tylko z CANARD | w kafelkach Polski usuwa wszystkie radary z OSM (stare, niepewne, „miejsca kontroli”) i wstawia urządzenia z rządowej listy CANARD (punktowe, odcinkowe: początek i koniec, na czerwonym świetle). Kierunek i limit bierze z radaru z OSM w promieniu 150 m, inaczej oba kierunki i 50 km/h. Lista: `zasoby/radary/canard.txt` (stan 2026-12-25). Poza Polską bez zmian |
    | Znacznik Leaf | auto na mapie jako Leaf widziany z góry: czarny Leaf ZE0 (duże reflektory, klapka ładowania, jasny obrys) albo dawny zielony |
    | Odblokowanie z menu | Ustawienia > Inne > „Odblokuj kartę SD z mapami” zamiast formatowania slotu A |
    | Samoblokada | karta sama blokuje się do auta przy pierwszym włożeniu (tryb aktualizacji) |

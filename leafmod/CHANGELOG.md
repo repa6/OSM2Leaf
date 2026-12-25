@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.6.12 (2026-12-25)
+
+**PL**
+- Fotoradary tylko z CANARD (łatka w kreatorze, domyślnie wyłączona): w kafelkach mapy nad Polską radary z OSM zastępuje lista urządzeń CANARD (GITD), `narzedzia/radary.py`. Na karcie z mapą „polska”: w 10 km od Rudawy z 11 miejsc zostają 3, które są w CANARD. Typy urządzeń (odcinkowe 3/4, czerwone światło 1) jak w fabrycznych danych EU, niesprawdzone w aucie.
+
+**EN**
+- Speed cameras from CANARD only (wizard patch, off by default): in the map tiles over Poland the OSM cameras are replaced with the CANARD (GITD) device list, `narzedzia/radary.py`. Device types (average-speed 3/4, red light 1) as in the factory EU data, not yet checked in the car.
+
 ## 0.6.11 (2026-12-25)
 
 **PL**
