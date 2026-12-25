@@ -267,6 +267,11 @@ def opis(z):
     s = '%s [%s]: %s (%s)' % (z['nazwa'], kraj_z(z)['nazwa'], t, ', '.join(z['nazwy']))
     b = z.get('zbudowano')
     s += '\n   ' + ('zbudowany %s, dane OSM z %s' % (b['data'], b['osm']) if b else 'jeszcze nie zbudowany')
+    img = obraz(z)
+    if os.path.exists(img):
+        t = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(img)))
+        if not b or t > b['data']:
+            s += '\n   obraz mapy z %s (zbudowany poza kreatorem leafmod)' % t
     return s
 
 

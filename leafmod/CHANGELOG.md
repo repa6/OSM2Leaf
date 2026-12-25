@@ -3,6 +3,7 @@
 ## 0.6.18 (2026-12-25)
 
 **PL**
+- Lista zestawów map pokazuje datę obrazu mapy, gdy mapę zbudowano poza kreatorem (np. ręcznie przez osm2clarion).
 - Polskie nazwy kategorii POI także w pliku Polski REFER001/ICADM021.DAT (ma własną kopię słownika POI).
 
 **EN**
