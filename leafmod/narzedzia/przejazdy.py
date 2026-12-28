@@ -9,11 +9,11 @@ z wykresami) i przejazdy.csv. Tylko biblioteka standardowa Pythona.
 
 Każde uruchomienie radia to osobna sesja w obu plikach. Rodzaj sesji:
   jazda      - przejechane co najmniej 0,3 km,
-  ładowanie  - GID wzrosły o co najmniej 2 (auto stoi),
+  ładowanie  - GID wzrosły o co najmniej 3 w sesji od 5 min (auto stoi),
   postój     - reszta (zapłon/ACC bez jazdy).
 
 Dane i skale (ramki szyny AV-CAN z tabeli VcanLIB radia):
-  0x5b3  GID (bajt 4 bit 0 + bajt 5), SOH, paski, temperatura pakietu (bajt 0 / 4 °C)
+  0x5b3  GID (bajt 4 bit 0 + bajt 5), SOH, paski naładowania, temperatura pakietu (bajt 0 / 4 °C)
   0x5c5  licznik km (bajty 1-3)
   0x355  prędkość (bajty 0-1 / 100 km/h)
   0x260  moc napędu: ((b2<<8|b3)>>4) - 400, × 0,162 kW (sprawdzone na 9 jazdach: energia
@@ -222,7 +222,7 @@ def analiza(s, wh_gid):
     # rodzaj
     if r['km'] >= 0.3:
         r['rodzaj'] = 'jazda'
-    elif gids and r['gid1'] - r['gid0'] >= 2:
+    elif gids and r['gid1'] - r['gid0'] >= 3 and r['min'] >= 5:   # mniej to odbicie GID po jeździe
         r['rodzaj'] = 'ładowanie'
     else:
         r['rodzaj'] = 'postój'
@@ -294,6 +294,74 @@ th{background:#eee;position:sticky;top:0}td.t,th.t{text-align:left}tr.jazda td{b
 .m{color:#666;font-size:12px}"""
 
 
+def wykres_zuzycia(jazdy, w=760, h=300):
+    """każda jazda: kreska od zużycia na sam napęd do zużycia całkowitego (różnica = ogrzewanie i reszta),
+    oś x: średnia prędkość w ruchu; kółko ∝ dystans; numer jazdy"""
+    pk = [r for n, r in jazdy if r['wh_km'] and r['vsr'] and r['reszta'] is not None]
+    if not pk:
+        return ''
+    nap = lambda r: (r['nap'] - r['odz']) * 1000 / r['km']
+    xs = [r['vsr'] for r in pk]
+    ys = [v for r in pk for v in (r['wh_km'], nap(r))]
+    x0, x1 = 10 * int(min(xs) / 10), 10 * int(max(xs) / 10 + 1)
+    y0, y1 = 0, 50 * int(max(ys) / 50 + 1)
+    L, T, W, H = 50, 26, w - 66, h - 60
+    X = lambda x: L + W * (x - x0) / (x1 - x0)
+    Y = lambda y: T + H - H * (y - y0) / (y1 - y0)
+    o = ['<svg viewBox="0 0 %d %d" width="100%%" class="w">' % (w, h)]
+    for k in range(0, y1 + 1, 50):
+        o.append('<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" class="g"/><text x="%d" y="%.1f" class="l" text-anchor="end">%d</text>'
+                 % (L, L + W, Y(k), Y(k), L - 4, Y(k) + 4, k))
+    for k in range(x0, x1 + 1, 10):
+        o.append('<text x="%.1f" y="%d" class="l" text-anchor="middle">%d</text>' % (X(k), T + H + 16, k))
+    o.append('<text x="%d" y="%d" class="l" text-anchor="middle">średnia prędkość w ruchu, km/h</text>' % (L + W / 2, h - 8))
+    o.append('<text x="%d" y="14" class="l">Wh/km</text>' % (L - 40))
+    o.append('<text x="%d" y="14" class="l" text-anchor="end"><tspan fill="#1f6fb2">●</tspan> sam napęd  '
+             '<tspan fill="#555">●</tspan> razem z ogrzewaniem i resztą</text>' % (L + W))
+    etyk = []
+    for n, r in jazdy:
+        if r not in pk:
+            continue
+        x, yt, yn = X(r['vsr']), Y(r['wh_km']), Y(nap(r))
+        rr = 3 + min(6, r['km'] / 3)
+        o.append('<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="#bbb" stroke-width="3"/>' % (x, x, yt, yn))
+        o.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#1f6fb2"/><circle cx="%.1f" cy="%.1f" r="%.1f" fill="#555"/>' % (x, yn, rr, x, yt, rr))
+        ly = yt + 4
+        while any(abs(ly - py) < 12 and abs(x - px) < 34 for px, py in etyk):   # numery nie mogą na siebie wchodzić
+            ly -= 12
+        etyk.append((x, ly))
+        o.append('<a href="%s"><text x="%.1f" y="%.1f" class="l">%d</text></a>' % (nazwa_strony(n, r), x + rr + 3, ly, n))
+    o.append('</svg>')
+    return ''.join(o)
+
+
+def wykres_ogrzewania(jazdy, w=760, h=230):
+    """słupki: energia na ogrzewanie i resztę w każdej jeździe, z udziałem w zużyciu i temp. zewnętrzną"""
+    pk = [(n, r) for n, r in jazdy if r['reszta'] is not None and r['kwh'] > 0]
+    if not pk:
+        return ''
+    hi = max(0.5, max(max(r['reszta'], 0) for n, r in pk) * 1.15)
+    L, T, W, H = 50, 26, w - 66, h - 66
+    bw = W / len(pk)
+    Y = lambda y: T + H - H * y / hi
+    o = ['<svg viewBox="0 0 %d %d" width="100%%" class="w">' % (w, h)]
+    for k in range(5):
+        y = hi * k / 4
+        o.append('<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" class="g"/><text x="%d" y="%.1f" class="l" text-anchor="end">%s</text>'
+                 % (L, L + W, Y(y), Y(y), L - 4, Y(y) + 4, f(y, 1)))
+    o.append('<text x="%d" y="14" class="l">kWh na ogrzewanie i resztę (nad słupkiem: udział w zużyciu jazdy)</text>' % (L - 40))
+    for i, (n, r) in enumerate(pk):
+        x = L + i * bw + bw * 0.2
+        v = max(r['reszta'], 0)
+        o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#a35a00"/>' % (x, Y(v), bw * 0.6, Y(0) - Y(v)))
+        o.append('<text x="%.1f" y="%.1f" class="l" text-anchor="middle">%d%%</text>' % (x + bw * 0.3, Y(v) - 4, round(100 * v / r['kwh'])))
+        o.append('<a href="%s"><text x="%.1f" y="%.1f" class="l" text-anchor="middle">%d</text></a>' % (nazwa_strony(n, r), x + bw * 0.3, T + H + 15, n))
+        o.append('<text x="%.1f" y="%.1f" class="l" text-anchor="middle">%s °C</text>' % (x + bw * 0.3, T + H + 30, f(r['t_zewn'], 0)))
+    o.append('<text x="%d" y="%d" class="l">jazda / temp. zewn.</text>' % (4, T + H + 15))
+    o.append('</svg>')
+    return ''.join(o)
+
+
 def strona(tytul, tresc):
     return ('<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s</body></html>'
             % (html.escape(tytul), CSS, tresc))
@@ -335,6 +403,14 @@ def raport(wyn, zrodlo, wh_gid, skala):
     o.append('</table><p class="m">Energia z baterii = ΔGID × %s Wh. Napęd/odzysk z ramki 0x260, „ogrzewanie i reszta” = z baterii − napęd netto '
              '(ogrzewanie, klimatyzacja, światła, 12 V; dokładność ±1 GID = ±%s kWh). 12 V przed READY: najniższe napięcie bez ładowania '
              'przed READY (pomarańczowe poniżej 11,5 V; brak, gdy radio wstało już w READY).</p>' % (f(wh_gid, 0), f(wh_gid / 1000, 2)))
+    jz = [(n, r) for n, r in enumerate(wyn, 1) if r['rodzaj'] == 'jazda']
+    if jz:
+        o.append('<h2>Zużycie a prędkość</h2><p class="m">Każda jazda: niebieski punkt = sam napęd (z ramki 0x260, po odliczeniu '
+                 'odzysku), szary = całe zużycie z baterii. Szara kreska między nimi to ogrzewanie i reszta. Wielkość punktu ∝ dystans, '
+                 'numer prowadzi do jazdy. Krótkie jazdy mają duży błąd (±1 GID).</p>')
+        o.append(wykres_zuzycia(jz))
+        o.append('<h2>Ogrzewanie i reszta odbiorników</h2>')
+        o.append(wykres_ogrzewania(jz))
     strony = {'raport.html': strona('Przejazdy Leaf', ''.join(o))}
     szcz = [(n, r) for n, r in enumerate(wyn, 1) if r['rodzaj'] != 'postój']
     for k, (n, r) in enumerate(szcz):
@@ -355,7 +431,7 @@ def raport(wyn, zrodlo, wh_gid, skala):
             o.append('<div class="k"><div>dystans<b>%s km</b></div><div>licznik<b>%s → %s km</b></div><div>GID<b>%s → %s</b></div>'
                      '<div>z baterii<b>%s kWh</b></div><div>zużycie<b>%s Wh/km</b></div><div>napęd / odzysk<b>%s / %s kWh</b></div>'
                      '<div>ogrzewanie i reszta<b>%s kWh</b></div><div>klima wg 0x510<b>%s kWh</b></div><div>temp. zewn. / pakietu<b>%s / %s °C</b></div>'
-                     '<div>SOH / paski<b>%s %% / %s</b></div><div>12 V przed READY<b>%s V</b></div><div>12 V szczyt / min w READY<b>%s / %s V</b></div></div>'
+                     '<div>SOH / paski naładowania<b>%s %% / %s</b></div><div>12 V przed READY<b>%s V</b></div><div>12 V szczyt / min w READY<b>%s / %s V</b></div></div>'
                      % (f(r['km']), r['odo0'] or '–', r['odo1'] or '–', r['gid0'], r['gid1'], f(r['kwh'], 2), f(r['wh_km'], 0),
                         f(r['nap'], 2), f(r['odz'], 2), f(r['reszta'], 2), f(r['klima'], 2), f(r['t_zewn'], 1), f(r['t_pakietu'], 1),
                         r['soh'] if r['soh'] is not None else '–', r['paski'] if r['paski'] is not None else '–',

@@ -5,6 +5,9 @@ raport: `raport.html` z listą wszystkich uruchomień radia, osobną stronę na 
 (`NN-jazda.html`, `NN-ladowanie.html`: wykresy prędkości, mocy, GID i napięcia 12 V) oraz
 `przejazdy.csv` (do arkusza).
 
+Pod listą są dwa wykresy dla wszystkich jazd: zużycie (sam napęd i całość) względem średniej
+prędkości oraz energia na ogrzewanie i resztę odbiorników z udziałem w zużyciu i temperaturą zewnętrzną.
+
 Śmieci w danych są odrzucane: ramki puste i oznaczone jako nieważne (moc `0x260` = 0xfff, GID 511,
 prędkość ponad 200 km/h, 12 V bez bitu ważności) oraz moc spoza −80…110 kW.
 
