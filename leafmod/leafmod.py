@@ -8,6 +8,7 @@
   leafmod nagraj [IMG] nagranie obrazu na kartę SD
   leafmod info IMG     co jest na obrazie karty
   leafmod log IMG      wyciągnij logi naszych programów z obrazu albo karty
+  leafmod przejazdy Ź  raport przejazdów z logów ekranu baterii (katalog z logami, karta albo obraz)
   leafmod zbuduj PLAN  budowa bez pytań z zapisanego planu (leafmod-dane/plany/PLAN.json)
 """
 import os
@@ -75,6 +76,8 @@ def main(argv):
         print(srodowisko.opis_karty(rest[0]))
     elif c == 'log':
         K.py(K.narzedzie('leaf_log.py'), *rest)
+    elif c == 'przejazdy':
+        K.py(K.narzedzie('przejazdy.py'), *rest)
     elif c == 'zbuduj':
         plan = K.wczytaj_json(karta.plan_plik(rest[0]))
         if not plan:
