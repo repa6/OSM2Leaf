@@ -12,21 +12,13 @@ albo koniec ładowania w domu.
 
 ## 1. Integracja w Home Assistancie
 
-1. Skopiuj `leafmod/ha/custom_components/leaf_alerty/` do `config/custom_components/` w HA.
-2. Wygeneruj klucz (64 znaki szesnastkowe), np. `openssl rand -hex 32`.
-3. Dodaj do konfiguracji, np. jako pakiet `packages/leaf_alerty.yaml`, na wzór
-   `leafmod/ha/packages/leaf_alerty.yaml.przyklad`:
-
-   ```yaml
-   leaf_alerty:
-     klucz: "TWÓJ_KLUCZ_64_ZNAKI_HEX"
-   ```
-
-4. Restart Home Assistanta.
+Alerty obsługuje integracja **Leafmod** (od 0.7, dawniej osobna `leaf_alerty`): instalacja,
+klucz i przejście ze starej integracji - [Home Assistant: integracja Leafmod](home-assistant.md).
 
 Integracja daje:
-- usługę **`leaf_alerty.wyslij`** (tytuł, tekst, poziom `info`/`uwaga`/`alarm`, czas ważności `waznosc_min`,
-  czas na ekranie `sekundy`, opcjonalny `id`), która zwraca identyfikator alertu, i **`leaf_alerty.usun`**,
+- usługę **`leafmod.wyslij_alert`** (tytuł, tekst, poziom `info`/`uwaga`/`alarm`, czas ważności `waznosc_min`,
+  czas na ekranie `sekundy`, opcjonalny `id`), która zwraca identyfikator alertu, i **`leafmod.usun_alert`**
+  (z opcją zgodności także stare `leaf_alerty.wyslij` / `leaf_alerty.usun`),
 - przycisk **Leaf testowy alert**,
 - sensory **Leaf alerty aktywne** (z listą czekających i doręczonych) i **Leaf alerty ostatnie odpytanie**,
 - zdarzenie **`leaf_alert_pokazany`** po potwierdzeniu przez auto.
@@ -34,7 +26,7 @@ Integracja daje:
 Przykład automatyzacji:
 
 ```yaml
-action: leaf_alerty.wyslij
+action: leafmod.wyslij_alert
 data:
   tytul: "Burza"
   tekst: "Wyładowania 8 km od domu"
@@ -49,9 +41,9 @@ W radiu nie ma TLS, więc auto pyta po **zwykłym HTTP na porcie 80**. Treść i
 zapytanie i odpowiedź są szyfrowane i podpisane kluczem (ChaCha20-Poly1305). Na każde zapytanie
 bez poprawnego podpisu HA odpowiada 404.
 
-Trzeba więc wystawić ścieżkę `/api/leaf_alerty/p` po HTTP, bez przekierowania na HTTPS. Z **Cloudflare**:
+Trzeba więc wystawić ścieżkę alertów (`/api/leafmod/a`, a na kartach sprzed 0.7 `/api/leaf_alerty/p`) po HTTP, bez przekierowania na HTTPS. Z **Cloudflare**:
 **Rules → Configuration Rules → Create rule**, warunek `Hostname equals twoja.domena` **i**
-`URI Path equals /api/leaf_alerty/p`, ustawienia:
+`URI Path equals` ta ścieżka, ustawienia (auto wysyła tam też [logi](home-assistant.md#4-logi-z-auta) - POST-em):
 - **Automatic HTTPS Rewrites: Off**,
 - **Browser Integrity Check: Off**: auto wysyła gołe zapytanie HTTP/1.0 bez nagłówków przeglądarki,
 - **SSL: Off**, jeśli w SSL/TLS masz włączone **Always Use HTTPS**.
@@ -64,7 +56,7 @@ zobaczysz kod 403.
 Plik `~/leaf/leafmod-dane/alerty.json`:
 
 ```json
-{"host": "twoja.domena", "port": 80, "sciezka": "/api/leaf_alerty/p",
+{"host": "twoja.domena", "port": 80, "sciezka": "/api/leafmod/a",
  "klucz": "TEN_SAM_KLUCZ_CO_W_HA", "co_ile": 180, "start": 90}
 ```
 
@@ -95,10 +87,10 @@ napięcie przed READY, szczyt ładowania, bieżące napięcie, stan i alarmy. En
 
 Zdarzenia: `leaf_12v_start` (raz na uruchomienie) i `leaf_12v_alarm` (`alarm`, `napiecie`). Auto
 pokazuje ostrzeżenie samo; zdarzenie służy do powiadomień poza autem. Przykładowe automatyzacje są
-w `ha/packages/leaf_alerty.yaml.przyklad`. Opis progów: [Akumulator 12 V](akumulator-12v.md).
+w `ha/packages/leafmod.yaml.przyklad`. Opis progów: [Akumulator 12 V](akumulator-12v.md).
 
-Po aktualizacji integracji trzeba zrestartować HA. Stara integracja odpowiada 404 na zapytanie z `a=`;
-auto przechodzi wtedy na zapytania bez danych 12 V do końca jazdy, więc alerty działają dalej.
+Po aktualizacji integracji trzeba zrestartować HA. Integracja sprzed 12 V (`leaf_alerty` 1.0) odpowiada 404
+na zapytanie z `a=`; auto przechodzi wtedy na zapytania bez danych 12 V do końca jazdy, więc alerty działają dalej.
 
 ## Modem i transfer
 

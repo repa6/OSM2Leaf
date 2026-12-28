@@ -95,3 +95,9 @@ Budowa: `zrodla/doom/budowa.sh` (doomgeneric, commit `e257a09`).
 
 Programy piszą logi na kartę (`WBn.LOG`, `WB_CAN.TXT`, `wba.log`…) i przez `OutputDebugStringW`.
 To drugie widać w emulatorze ([testy w emulatorze](emulator.md)).
+
+## Arytmetyka 64-bitowa
+
+Nie używać dzielenia `unsigned long long` (`__udivdi3` z libgcc): w radiu i w emulatorze wątek, który
+je wywołał, stawał (ekran logów zamarzał przy pierwszym rozmiarze w MB). Procenty i rozmiary liczyć
+na 32 bitach, np. `(v >> 10) * 100 >> 10` zamiast `v * 100 / 1048576`.

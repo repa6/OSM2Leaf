@@ -51,3 +51,28 @@ Log `wba.log` (do 64 KB) nie zawiera klucza ani treści.
 `aead.h` sprawdzone wektorem testowym RFC 8439 §2.8.2 i 300 losowymi przypadkami porównanymi
 z biblioteką Pythona `cryptography`. Wymiana C ↔ Python sprawdzona testem: poprawne zapytanie,
 zmienione `s` odrzucone, zły klucz odrzucony, odpowiedź odszyfrowana w C.
+
+## Logi z auta (LL1)
+
+Ekran „Wyślij logi do HA” (`zrodla/logi.c`, `wb_logi.dll`) używa tego samego klucza i tej samej ścieżki
+co alerty, ale metodą **POST** (HA: `custom_components/leafmod/logi_protokol.py`, `widoki.py`):
+
+```
+POST <ścieżka>?v=1&n=<nonce 24 hex>&f=<plik>&g=<generacja>&o=<offset>&r=<bajtów>&c=<0|1>
+ciało = szyfrogram || tag(16), aad = "LL1q|" n "|" f "|" g "|" o "|" r "|" c
+odpowiedź 200: nonce_serwera(12) || AEAD("OK <bajtów tej generacji, które HA ma>\n", aad = "LL1r|" + nonce_auta)
+```
+
+- `c=1`: kawałek w formacie blokowym LZ4 (do 48 KB przed kompresją; HA przyjmuje do 64 KB), `r` to
+  długość przed kompresją. `r=0` z pustymi danymi to pytanie o stan.
+- `g` rośnie, gdy plik na karcie zrobił się krótszy niż to, co już wysłano (program obciął swój log);
+  HA dokleja nową generację na końcu swojej kopii.
+- Odpowiedź mówi, ile HA ma; auto wysyła dalej od tego miejsca (także wstecz, gdy HA czegoś nie ma).
+- Na koniec wysyłki plik `KONIEC` z `r=0`: HA zapisuje wysyłkę w historii i przelicza raport przejazdów.
+- Nonce: bajty 0-3 = `0x4c000000 | licznik wysyłek` (`WBLOGI.CNT`), 4-7 = GetTickCount, 8-11 = numer
+  zapytania. Najstarszy bajt 0x4c odróżnia je od nonce alertów (licznik rozruchów `wba.cnt`).
+- HTTP/1.1 keep-alive: wszystkie kawałki jednym połączeniem TCP (przy zamknięciu przez serwer -
+  nowe połączenie, przy zerwanym RAS - nowe połączenie modemu).
+
+Test bez radia: `ha/testy/test_leafmod.py` (strona HA) i kompresor C względem dekompresora Pythona
+(LZ4 z `logi.c` skompilowany na PC: WB_CAN.TXT 2,7×, WBFAST.TXT 2,4×).

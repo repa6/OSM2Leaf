@@ -90,7 +90,8 @@ Dla użytkownika:
 - [Przyciski i programy](docs/pl/przyciski.md): co można podpiąć pod który przycisk
 - [Blokada karty](docs/pl/blokada-karty.md): pierwsze włożenie, odblokowanie, odzyskiwanie
 - [Lektor](docs/pl/lektor.md): paczki głosu (Piper, Gemini, Amazon Polly, własne nagrania), polecenie stylu
-- [Alerty z Home Assistanta](docs/pl/alerty-ha.md): integracja HA, Cloudflare, test
+- [Home Assistant: integracja Leafmod](docs/pl/home-assistant.md): alerty, 12 V, kanały OCW, logi z auta, panel przejazdów
+- [Alerty z Home Assistanta](docs/pl/alerty-ha.md): pasek w nawigacji, Cloudflare, test
 - [DOOM](docs/pl/doom.md): sterowanie, wyjście, ograniczenia
 - [Zgodność z innymi wersjami oprogramowania](docs/pl/zgodnosc.md)
 - [Pytania i problemy](docs/pl/faq.md)

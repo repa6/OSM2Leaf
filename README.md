@@ -15,6 +15,9 @@
 > plain Winsock: DNS, TCP, ICMP. See **[Internet from the TCU modem](leafmod/docs/dev/en/internet-tcu.md)**
 > (with timings measured in a car).
 >
+> - **Home Assistant:** the **Leafmod** integration (`custom_components/leafmod`, installable as a HACS custom
+>   repository) handles the alerts, 12 V data, OpenCARWINGS channels and logs sent from the car, with a trip
+>   report panel. See [Home Assistant: the Leafmod integration](leafmod/docs/en/home-assistant.md).
 > - **Download:** the ready package is under **[Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest)**:
 >   unzip it on Windows and run `uruchom.cmd` (needs WSL with Ubuntu), or follow the
 >   [installation guide](leafmod/docs/en/installation.md).

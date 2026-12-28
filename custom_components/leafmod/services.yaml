@@ -1,0 +1,25 @@
+wyslij_alert:
+  fields:
+    tytul:
+      required: true
+      example: Burza w okolicy
+      selector: { text: {} }
+    tekst:
+      example: Wyładowania 8 km od domu, zbliżają się
+      selector: { text: {} }
+    poziom:
+      default: uwaga
+      selector: { select: { options: [info, uwaga, alarm] } }
+    waznosc_min:
+      default: 30
+      selector: { number: { min: 1, max: 1440, unit_of_measurement: min } }
+    sekundy:
+      default: 15
+      selector: { number: { min: 3, max: 120, unit_of_measurement: s } }
+    id:
+      selector: { text: {} }
+usun_alert:
+  fields:
+    id:
+      selector: { text: {} }
+analizuj_logi:

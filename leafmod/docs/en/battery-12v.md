@@ -37,7 +37,7 @@ from start). Without Home Assistant alerts leafmod installs the warning bar on i
 
 ## Home Assistant
 
-With HA alerts (integration `leaf_alerty` 1.1.0 or newer) the car adds the 12 V data to every
+With HA alerts (the [Leafmod](home-assistant.md) integration; formerly `leaf_alerty` 1.1.0+) the car adds the 12 V data to every
 request: entities `sensor.leaf_12v_napiecie`, `sensor.leaf_12v_przed_ready` (once per start, with
 `srednia_5`, `srednia_poprzednich_5` and the list of starts), `sensor.leaf_12v_szczyt_ladowania`,
 `sensor.leaf_12v_stan`, and events `leaf_12v_start`, `leaf_12v_alarm`. An older integration rejects a

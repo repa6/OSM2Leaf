@@ -1,0 +1,90 @@
+{
+ "config": {
+  "step": {
+   "user": {
+    "title": "Leafmod",
+    "description": "Nawigacja Nissana Leafa ZE0 z kartą leafmod: alerty, akumulator 12 V, kanały OpenCARWINGS i logi z auta.\n\nPuste pola = HA wylosuje nowy klucz i token (wtedy wpisz klucz do leafmod-dane/alerty.json i przebuduj kartę, a token do adresów kanałów w OpenCARWINGS). Znalezione stare ustawienia: {stare}.",
+    "data": {
+     "przejmij": "Przejmij klucz i token ze starych integracji",
+     "klucz": "Klucz (64 znaki hex, ten sam co na karcie)",
+     "token": "Token kanałów OCW (część adresu)"
+    }
+   }
+  },
+  "error": {
+   "zly_klucz": "Klucz musi mieć 64 znaki szesnastkowe.",
+   "zly_token": "Token: co najmniej 24 znaki, litery, cyfry, _ lub -."
+  },
+  "abort": {
+   "already_configured": "Leafmod jest już skonfigurowany.",
+   "single_instance_allowed": "Leafmod jest już skonfigurowany."
+  }
+ },
+ "options": {
+  "step": {
+   "init": {
+    "title": "Leafmod – ustawienia",
+    "description": "Kanały: słownik YAML jak dawny leaf_kanaly.yaml (sekcje dom, temperatury, brama, nagrzej, pogoda, ladowarki). Kanał bez swojej sekcji pokazuje w aucie, czego brakuje. Adresy kanałów w OpenCARWINGS: https://TWÓJ_HA/api/leafmod/k/TOKEN/NAZWA (stare /api/leaf_kanaly/... też działają).",
+    "data": {
+     "kanaly": "Ustawienia kanałów",
+     "wh_gid": "Energia jednego GID (raport przejazdów)",
+     "logi_maks_mb": "Największy plik logu w HA",
+     "zgodnosc": "Stare usługi leaf_alerty.wyslij / usun",
+     "klucz": "Klucz (zmiana wymaga przebudowania karty)",
+     "token": "Token kanałów (zmiana wymaga zmiany adresów w OCW)"
+    }
+   }
+  },
+  "error": {
+   "zly_klucz": "Klucz musi mieć 64 znaki szesnastkowe.",
+   "zly_token": "Token: co najmniej 24 znaki, litery, cyfry, _ lub -.",
+   "zle_kanaly": "Ustawienia kanałów muszą być słownikiem."
+  }
+ },
+ "services": {
+  "wyslij_alert": {
+   "name": "Wyślij alert do auta",
+   "description": "Alert czeka, aż nawigacja Leafa zapyta HA (co kilka minut w czasie jazdy), i pokazuje się raz jako pasek u góry ekranu.",
+   "fields": {
+    "tytul": {
+     "name": "Tytuł",
+     "description": "Krótko, mieści się ok. 40 znaków."
+    },
+    "tekst": {
+     "name": "Tekst",
+     "description": "Druga linia, do ok. 90 znaków."
+    },
+    "poziom": {
+     "name": "Poziom",
+     "description": "info, uwaga albo alarm."
+    },
+    "waznosc_min": {
+     "name": "Ważność (min)",
+     "description": "Jeśli auto nie zapyta w tym czasie, alert przepada."
+    },
+    "sekundy": {
+     "name": "Czas na ekranie (s)",
+     "description": "Jak długo pasek jest widoczny."
+    },
+    "id": {
+     "name": "Identyfikator",
+     "description": "Opcjonalnie; ten sam id zastępuje poprzedni alert (litery, cyfry, _ -, do 16 znaków)."
+    }
+   }
+  },
+  "usun_alert": {
+   "name": "Usuń alert",
+   "description": "Zdejmuje alert, zanim auto go pobierze. Bez id – wszystkie.",
+   "fields": {
+    "id": {
+     "name": "Identyfikator",
+     "description": "Id alertu."
+    }
+   }
+  },
+  "analizuj_logi": {
+   "name": "Przelicz przejazdy",
+   "description": "Liczy raport przejazdów z logów, które już są w HA."
+  }
+ }
+}

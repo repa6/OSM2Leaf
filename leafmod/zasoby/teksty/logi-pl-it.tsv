@@ -1,0 +1,5 @@
+# Wysyłka logów do HA (wb_logi.dll), polskie menu w slocie włoskim, skórka .181.
+# 8/145 przycisk w menu Informacje, 5/68 tytuł podmenu, 5/72 pozycja Pogoda (sprawdzone w emulatorze).
+8	145	LeafMod
+5	68	LeafMod
+5	72	Wyślij logi do HA

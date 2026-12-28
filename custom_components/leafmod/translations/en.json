@@ -1,0 +1,90 @@
+{
+ "config": {
+  "step": {
+   "user": {
+    "title": "Leafmod",
+    "description": "Nissan Leaf ZE0 navigation with a leafmod card: alerts, 12 V battery, OpenCARWINGS channels and logs from the car.\n\nEmpty fields = HA generates a new key and token (then put the key into leafmod-dane/alerty.json and rebuild the card, and the token into the channel URLs in OpenCARWINGS). Old settings found: {stare}.",
+    "data": {
+     "przejmij": "Take over the key and token from the old integrations",
+     "klucz": "Key (64 hex characters, same as on the card)",
+     "token": "OCW channel token (part of the URL)"
+    }
+   }
+  },
+  "error": {
+   "zly_klucz": "The key must be 64 hexadecimal characters.",
+   "zly_token": "Token: at least 24 characters, letters, digits, _ or -."
+  },
+  "abort": {
+   "already_configured": "Leafmod is already configured.",
+   "single_instance_allowed": "Leafmod is already configured."
+  }
+ },
+ "options": {
+  "step": {
+   "init": {
+    "title": "Leafmod settings",
+    "description": "Channels: a YAML dictionary like the old AppDaemon leaf_kanaly.yaml (sections dom, temperatury, brama, nagrzej, pogoda, ladowarki). A channel without its section shows in the car what is missing. Channel URLs in OpenCARWINGS: https://YOUR_HA/api/leafmod/k/TOKEN/NAME (the old /api/leaf_kanaly/... still work).",
+    "data": {
+     "kanaly": "Channel settings",
+     "wh_gid": "Energy of one GID (trip report)",
+     "logi_maks_mb": "Largest log file kept in HA",
+     "zgodnosc": "Old services leaf_alerty.wyslij / usun",
+     "klucz": "Key (changing it needs a card rebuild)",
+     "token": "Channel token (changing it needs new URLs in OCW)"
+    }
+   }
+  },
+  "error": {
+   "zly_klucz": "The key must be 64 hexadecimal characters.",
+   "zly_token": "Token: at least 24 characters, letters, digits, _ or -.",
+   "zle_kanaly": "Channel settings must be a dictionary."
+  }
+ },
+ "services": {
+  "wyslij_alert": {
+   "name": "Send an alert to the car",
+   "description": "The alert waits until the Leaf's navigation polls HA (every few minutes while driving) and is shown once as a bar at the top of the screen.",
+   "fields": {
+    "tytul": {
+     "name": "Title",
+     "description": "Short, about 40 characters fit."
+    },
+    "tekst": {
+     "name": "Text",
+     "description": "Second line, up to about 90 characters."
+    },
+    "poziom": {
+     "name": "Level",
+     "description": "info, uwaga (warning) or alarm."
+    },
+    "waznosc_min": {
+     "name": "Validity (min)",
+     "description": "If the car does not poll within this time, the alert is dropped."
+    },
+    "sekundy": {
+     "name": "Time on screen (s)",
+     "description": "How long the bar stays visible."
+    },
+    "id": {
+     "name": "Identifier",
+     "description": "Optional; the same id replaces the previous alert (letters, digits, _ -, up to 16 characters)."
+    }
+   }
+  },
+  "usun_alert": {
+   "name": "Remove alert",
+   "description": "Removes an alert before the car fetches it. Without id - all of them.",
+   "fields": {
+    "id": {
+     "name": "Identifier",
+     "description": "Alert id."
+    }
+   }
+  },
+  "analizuj_logi": {
+   "name": "Recalculate trips",
+   "description": "Builds the trip report from the logs already in HA."
+  }
+ }
+}

@@ -59,7 +59,7 @@ bez konfiguracji sieci (tylko ostrzeżenia z auta).
 
 ## Home Assistant
 
-Z alertami z HA (integracja `leaf_alerty` od wersji 1.1.0) auto dołącza do każdego zapytania dane
+Z alertami z HA (integracja [Leafmod](home-assistant.md); dawniej `leaf_alerty` od 1.1.0) auto dołącza do każdego zapytania dane
 12 V. W HA są encje `sensor.leaf_12v_napiecie`, `sensor.leaf_12v_przed_ready` (raz na uruchomienie,
 z atrybutami `srednia_5`, `srednia_poprzednich_5` i listą startów), `sensor.leaf_12v_szczyt_ladowania`
 i `sensor.leaf_12v_stan`, oraz zdarzenia `leaf_12v_start` i `leaf_12v_alarm` – patrz

@@ -1,0 +1,52 @@
+# Przykładowe automatyzacje dla integracji Leafmod (custom_components/leafmod).
+# Skopiuj jako packages/leafmod.yaml i zamień notify.notify na swój serwis powiadomień.
+# Sama integracja nie potrzebuje YAML-a: konfiguracja jest w Ustawienia > Urządzenia i usługi > Leafmod.
+automation:
+  - alias: "Leaf: ostrzeżenie 12 V"
+    triggers:
+      - trigger: event
+        event_type: leaf_12v_alarm
+    actions:
+      - action: notify.notify
+        data:
+          title: "Leaf: akumulator 12 V"
+          message: "{{ trigger.event.data.alarm }} ({{ trigger.event.data.napiecie }} V)"
+  - alias: "Leaf: 12 V słabnie"
+    triggers:
+      - trigger: event
+        event_type: leaf_12v_start
+    conditions:
+      - condition: template
+        value_template: "{{ (state_attr('sensor.leaf_12v_przed_ready', 'srednia_5') or 99) < 11.5 }}"
+    actions:
+      - action: notify.notify
+        data:
+          title: "Leaf: akumulator 12 V słabnie"
+          message: "Średnio {{ state_attr('sensor.leaf_12v_przed_ready', 'srednia_5') }} V przed READY z 5 startów."
+  - alias: "Leaf: logi odebrane"
+    triggers:
+      - trigger: event
+        event_type: leafmod_logi_odebrane
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.event.data.bajtow > 0 }}"
+    actions:
+      - action: notify.notify
+        data:
+          title: "Leaf: logi w HA"
+          message: >-
+            {{ (trigger.event.data.bajtow / 1024) | round(0) }} KB{{ ' (przerwane)' if trigger.event.data.przerwana else '' }}.
+            Ostatnia jazda: {{ states('sensor.leaf_ostatnia_jazda_dystans') }} km,
+            {{ states('sensor.leaf_ostatnia_jazda_zuzycie') }} kWh/100 km.
+  - alias: "Leaf: alert o burzy (przykład usługi)"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.burza_w_poblizu
+        to: "on"
+    actions:
+      - action: leafmod.wyslij_alert
+        data:
+          tytul: Burza w okolicy
+          tekst: Wyładowania blisko domu
+          poziom: uwaga
+          waznosc_min: 60

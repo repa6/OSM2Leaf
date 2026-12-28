@@ -491,42 +491,51 @@ def main(argv=None):
         tmp = tempfile.mkdtemp(prefix='leaflog')
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'leaf_log.py'), src, tmp], check=True)
         src = tmp
+    try:
+        wyn = analizuj(src, a.wynik, a.wh_gid, a.skala_mocy, a.strefa_radia, opis=a.zrodlo)
+    except FileNotFoundError as e:
+        sys.exit(str(e))
+    j = [r for r in wyn if r['rodzaj'] == 'jazda']
+    print('%d uruchomień, %d jazd, %s km, %s kWh z baterii' % (len(wyn), len(j), f(sum(r['km'] for r in j)),
+                                                              f(sum(r['kwh'] for r in j if r['kwh'] > 0), 2)))
+    print('raport: %s' % os.path.join(a.wynik, 'raport.html'))
+
+
+def analizuj(src, wynik, wh_gid=80.0, skala=0.162, strefa=-8.0, opis=None):
+    """Analiza katalogu z WB_CAN.TXT (+ WBFAST.TXT): zapisuje raport w `wynik`, zwraca listę wyników sesji
+    (słowniki z analiza(), bez pól zaczynających się od '_'). Używane też przez integrację HA leafmod."""
     def plik(n):
         for x in os.listdir(src):
             if x.upper() == n:
                 return os.path.join(src, x)
     pc = plik('WB_CAN.TXT')
     if not pc:
-        sys.exit('brak WB_CAN.TXT w %s (ekran baterii zapisuje go od startu radia)' % src)
-    can = wczytaj_can(pc, a.strefa_radia)
+        raise FileNotFoundError('brak WB_CAN.TXT w %s (ekran baterii zapisuje go od startu radia)' % src)
+    can = wczytaj_can(pc, strefa)
     pf = plik('WBFAST.TXT')
     if pf:
-        paruj(can, wczytaj_fast(pf, a.skala_mocy))
+        paruj(can, wczytaj_fast(pf, skala))
     wyn = []
     for s in can:
         if not s.ram:
             continue
-        r = analiza(s, a.wh_gid)
+        r = analiza(s, wh_gid)
         r['_s'] = s
         wyn.append(r)
-    os.makedirs(a.wynik, exist_ok=True)
-    for x in os.listdir(a.wynik):                      # stare strony jazd z poprzedniego raportu
+    os.makedirs(wynik, exist_ok=True)
+    for x in os.listdir(wynik):                      # stare strony jazd z poprzedniego raportu
         if re.fullmatch(r'\d\d-(jazda|ladowanie)\.html', x):
-            os.remove(os.path.join(a.wynik, x))
-    for nazwa, tresc in raport(wyn, a.zrodlo, a.wh_gid, a.skala_mocy).items():
-        with open(os.path.join(a.wynik, nazwa), 'w', encoding='utf-8') as fo:
+            os.remove(os.path.join(wynik, x))
+    for nazwa, tresc in raport(wyn, opis or src, wh_gid, skala).items():
+        with open(os.path.join(wynik, nazwa), 'w', encoding='utf-8') as fo:
             fo.write(tresc)
-    with open(os.path.join(a.wynik, 'przejazdy.csv'), 'w', newline='', encoding='utf-8') as fo:
+    with open(os.path.join(wynik, 'przejazdy.csv'), 'w', newline='', encoding='utf-8') as fo:
         w = csv.writer(fo, delimiter=';')
         w.writerow(POLA)
         for r in wyn:
             w.writerow([kiedy(r['czas']) if k == 'kiedy' else ('' if r.get(k) is None else
                         (('%.3f' % r[k]).replace('.', ',') if isinstance(r[k], float) else r[k])) for k in POLA])
-    j = [r for r in wyn if r['rodzaj'] == 'jazda']
-    print('%d uruchomień, %d jazd, %s km, %s kWh z baterii' % (len(wyn), len(j), f(sum(r['km'] for r in j)),
-                                                              f(sum(r['kwh'] for r in j if r['kwh'] > 0), 2)))
-    print('raport: %s' % os.path.join(a.wynik, 'raport.html'))
-
+    return [{k: v for k, v in r.items() if not k.startswith('_')} for r in wyn]
 
 if __name__ == '__main__':
     main()

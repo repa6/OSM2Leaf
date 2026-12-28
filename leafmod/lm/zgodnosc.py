@@ -29,7 +29,7 @@ NAZWY = {
     'akcja:modem': 'sonda modemu', 'akcja:sonda': 'sonda BT/USB', 'akcja:obd': 'sonda adaptera OBD', 'akcja:doom': 'DOOM',
     'latka:zgoda': 'bez ekranu zgody', 'latka:stacje': 'stacje paliw zawsze widoczne',
     'latka:odblokowanie': 'odblokowanie karty z menu', 'latka:samoblokada': 'samoblokada karty',
-    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:skorka': 'skórki i polskie menu',
+    'latka:alerty': 'alerty z Home Assistanta', 'latka:zegar': 'zegar z GPS bez błędu 2007', 'latka:ladowarki_menu': 'ładowarki zamiast fabrycznego wyszukiwania', 'latka:bateria_start': 'stan baterii jako ekran domyślny', 'latka:logi_menu': 'wysyłka logów do HA z menu Informacje', 'latka:skorka': 'skórki i polskie menu',
     'latka:lektor': 'polski lektor', 'latka:ikony': 'ikony sieci na mapie', 'latka:radary_canard': 'fotoradary tylko z CANARD', 'latka:poi': 'wyszukiwarka POI z wybranych kategorii', 'latka:poi_nazwy': 'polskie nazwy kategorii POI',
     'latka:znacznik': 'znacznik auta Leaf', 'latka:animacja': 'animacja startowa',
 }
@@ -114,6 +114,12 @@ def sprawdz(img):
         O['latka:ladowarki_menu'] = ('niemozliwe', 'brak importu EventHandler albo zdarzenia SK_SCT_CHARGING_STATION_CLICK')
     else:
         O['latka:ladowarki_menu'] = tuple(zd)
+    if au[0] == 'niemozliwe':
+        O['latka:logi_menu'] = au
+    elif not A.get('EVH_IAT') or not (A.get('zdarzenia') or {}).get('SK_SCT_WEATHER_CLICK'):
+        O['latka:logi_menu'] = ('niemozliwe', 'brak importu EventHandler albo zdarzenia SK_SCT_WEATHER_CLICK')
+    else:
+        O['latka:logi_menu'] = tuple(zd)
     # ekran baterii po starcie: autostart + to samo co ekran baterii z przycisku
     O['latka:bateria_start'] = au if au[0] == 'niemozliwe' else tuple(O.get('akcja:bateria', ('niemozliwe', '?')))
     try:

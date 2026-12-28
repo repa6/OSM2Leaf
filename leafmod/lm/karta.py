@@ -216,6 +216,7 @@ LATKI = [
     ('zegar', 'Zegar z GPS bez błędu 2007 (timery ładowania i klimatyzacji; tylko w RAM, z karty)', False),
     ('ladowarki_menu', 'Ładowarki w pobliżu zamiast fabrycznego wyszukiwania (Cel > Stacja ładowania i ZE > Stacje w pobliżu)', False),
     ('bateria_start', 'Stan baterii jako ekran domyślny (po uruchomieniu zamiast mapy; MAPA albo „Zamknij” go chowa)', False),
+    ('logi_menu', 'Wyślij logi do HA: Informacje > LeafMod (zamiast Informacje o ruchu > Pogoda; klucz z alerty.json)', False),
 ]
 SKORKI = [
     ('fabryczna', 'Fabryczna (bez zmian)', None),
@@ -903,6 +904,25 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
         put += ['WBLAD.DLL=%s' % K.zasob('dll', 'wb_ladowarki.dll'), 'WBLAD.TXT=%s' % txt]
         co.append('ładowarki w menu')
         _ladowarki(img, log, lt.get('ladowarki_zlacza') or [])
+    if lt.get('logi_menu'):
+        # ekran "Wyślij logi do HA" w pamięci od startu: przechwytuje Informacje > (LeafMod) > Pogoda.
+        # Ten sam host i klucz co alerty (wba.cfg); bez alertów wba.cfg trafia na kartę tylko dla logów.
+        A = Z['adresy']
+        zd = A.get('zdarzenia') or {}
+        if not zd.get('SK_SCT_WEATHER_CLICK'):
+            ui.uwaga('wysyłka logów: brak zdarzenia SK_SCT_WEATHER_CLICK - pomijam')
+        else:
+            if not cfg:
+                cfg, opis = _alerty_cfg()
+                put += ['WBA.CFG=%s' % cfg]
+            p = [0, A['EVH_IAT'], zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0, zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0,
+                 0, 0, 0, zd['SK_SCT_WEATHER_CLICK'], 0, 0, 1]
+            tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
+            txt = os.path.join(tmp, 'WBLOGI.TXT')
+            with open(txt, 'w') as f:
+                f.write(','.join('0x%x' % x for x in p) + '\r\n')
+            put += ['WBLOGI.DLL=%s' % K.zasob('dll', 'wb_logi.dll'), 'WBLOGI.TXT=%s' % txt]
+            co.append('wysyłka logów do HA')
     if lt.get('bateria_start'):
         # ekran baterii od startu widoczny; przycisk z tą funkcją (jeśli jest) ładuje drugą kopię,
         # która tylko przełącza ekran pierwszej. Zdarzenie przycisku jest tu po to, żeby go nie liczyć
@@ -945,14 +965,14 @@ def _alerty_cfg():
     try:
         c = json.load(open(ALERTY_JSON))
     except FileNotFoundError:
-        raise SystemExit('alerty: brak %s (host, port, sciezka, klucz - ten sam co w HA, packages/leaf_alerty.yaml)' % ALERTY_JSON)
+        raise SystemExit('alerty: brak %s (host, port, klucz - ten sam co w integracji Leafmod w HA: Ustawienia > Urządzenia i usługi > Leafmod > Konfiguruj)' % ALERTY_JSON)
     if not c.get('host') or not re.fullmatch(r'[0-9a-fA-F]{64}', c.get('klucz', '')):
         raise SystemExit('alerty: %s - uzupełnij "host" i "klucz" (64 znaki hex)' % ALERTY_JSON)
     tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
     cfg = os.path.join(tmp, 'WBA.CFG')
     with open(cfg, 'w') as f:
-        f.write('host=%s\r\nport=%d\r\nsciezka=%s\r\nklucz=%s\r\nco_ile=%d\r\nstart=%d\r\ngrzecznosc=%d\r\n' % (
-            c['host'], int(c.get('port', 80)), c.get('sciezka', '/api/leaf_alerty/p'), c['klucz'].lower(),
+        f.write('host=%s\r\nport=%d\r\nsciezka=%s\r\n%sklucz=%s\r\nco_ile=%d\r\nstart=%d\r\ngrzecznosc=%d\r\n' % (
+            c['host'], int(c.get('port', 80)), c.get('sciezka', '/api/leafmod/a'), ('logi=%s\r\n' % c['logi']) if c.get('logi') else '', c['klucz'].lower(),
             int(c.get('co_ile', 180)), int(c.get('start', 90)), int(c.get('grzecznosc', 120))))
     os.chmod(cfg, 0o600)
     return cfg, '%s:%s' % (c['host'], c.get('port', 80))
@@ -1057,6 +1077,16 @@ def zbuduj(plan):
                 else:
                     K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(),
                          *[('--check' if x == '--tsv' else x) for x in tx], log=log, opis='kontrola tekstów')
+    if lt.get('logi_menu') and info['skorka']:
+        # Informacje > Informacje o ruchu > Pogoda -> Informacje > LeafMod > Wyślij logi do HA (TMC w Polsce nie działa)
+        ui.naglowek('menu: Informacje > LeafMod')
+        tx = ['--tsv', K.zasob('teksty', 'logi-en.tsv'), '--slot', 'en']
+        if sk:
+            tx += ['--tsv', K.zasob('teksty', 'logi-pl-it.tsv'), '--slot', 'it']
+        kod, _ = K.py(K.narzedzie('skn_teksty.py'), dst, '--osm2leaf', _ol(), *tx, log=log, check=False,
+                      opis='teksty menu: LeafMod, "Wyślij logi do HA"')
+        if kod:
+            ui.uwaga('wysyłka logów działa, ale menu zostaje "Informacje o ruchu > Pogoda" (zobacz log)')
     if lt.get('lektor'):
         ui.naglowek('polski lektor (%s)' % lt.get('lektor_paczka', PACZKA_PIPER))
         _lektor(dst, log, lt.get('lektor_en'), lt.get('lektor_paczka', PACZKA_PIPER))
@@ -1081,11 +1111,12 @@ def zbuduj(plan):
     if plan.get('przyciski'):
         ui.naglowek('przyciski')
         _przyciski(dst, plan, log, Z)
-    if lt.get('alerty') or lt.get('zegar') or lt.get('ladowarki_menu') or lt.get('bateria_start'):
+    if lt.get('alerty') or lt.get('zegar') or lt.get('ladowarki_menu') or lt.get('bateria_start') or lt.get('logi_menu'):
         ui.naglowek('start z karty: %s' % ', '.join(x for x, w in (('alerty z Home Assistanta', lt.get('alerty')),
                                                                      ('zegar z GPS', lt.get('zegar')),
                                                                      ('ładowarki w menu', lt.get('ladowarki_menu')),
-                                                                     ('ekran baterii po starcie', lt.get('bateria_start'))) if w))
+                                                                     ('ekran baterii po starcie', lt.get('bateria_start')),
+                                                                     ('wysyłka logów do HA', lt.get('logi_menu'))) if w))
         _autostart(dst, log, Z, lt.get('alerty'), lt.get('zegar'), dict(plan, latki=lt))
     if lt.get('samoblokada'):
         # ostatni krok: zmienia tylko dwa banki obrazu B (tryb aktualizacji), obraz A i mapa bez zmian

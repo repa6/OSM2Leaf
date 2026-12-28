@@ -1,5 +1,20 @@
 # Historia zmian / Changelog
 
+## 0.7.0 (2026-12-28)
+
+**PL**
+- **Integracja Home Assistanta Leafmod** (`custom_components/leafmod` w głównym katalogu repozytorium, HACS): zastępuje `leaf_alerty`, `leaf_kanaly` i aplikację AppDaemona. Konfiguracja w interfejsie (klucz, token kanałów, ustawienia kanałów jako słownik YAML), przejęcie klucza, tokenu, stanu alertów i identyfikatorów encji ze starych integracji, stare adresy i (opcjonalnie) usługi `leaf_alerty.*` działają dalej. Nowe usługi `leafmod.wyslij_alert`, `leafmod.usun_alert`, `leafmod.analizuj_logi`. Opis: `docs/pl/home-assistant.md`.
+- Kanały OpenCARWINGS w integracji: dom, brama, nagrzej, pogoda_dom, pogoda_tu, ladowarki, test (logika z AppDaemona, w wątku wykonawcy HA). Brama: dowolna encja impulsu (script/button/switch); nagrzej bez własnego skryptu ustawia klimatyzacje sama i po czasie przywraca stan.
+- **Ekran „Wyślij logi do HA”** (`wb_logi.dll`, łatka kreatora): Informacje > LeafMod > Wyślij logi do HA (w miejscu Informacje o ruchu > Pogoda, teksty menu w skórce PL i EN). Ile każdego logu nie ma w HA, przejęcie modemu TCU (istniejące połączenie, wpis CARWINGS albo własny tymczasowy wpis RAS `WBLOGI`), kawałki 48 KB z kompresją LZ4 i szyfrowaniem kluczem alertów przez jedno połączenie HTTP/1.1, pasek postępu, prędkość, pozostały czas, wznawianie od miejsca, które HA ma, praca w tle po zamknięciu ekranu. Protokół LL1: `docs/dev/pl/protokol-alertow.md`.
+- Logi w HA: `config/leafmod/logi`, raport przejazdów po każdej wysyłce (`przejazdy.py` w integracji), panel **Leafmod** w pasku bocznym (przejazdy, logi z podglądem i pobieraniem, wysyłki, alerty i 12 V), sensory ostatniej jazdy, ładowania, SOH, ostatniej wysyłki, zdarzenie `leafmod_logi_odebrane`.
+- Auto wysyła logi POST-em na adres alertów (wystarcza ta sama reguła HTTP w Cloudflare); domyślna ścieżka nowych kart: `/api/leafmod/a`.
+- `przejazdy.py`: funkcja `analizuj()` (używa jej integracja).
+- Usunięte z `leafmod/ha`: stara integracja `leaf_alerty` i jej pakiet przykładowy (nowy: `ha/packages/leafmod.yaml.przyklad`), testy integracji w `ha/testy`.
+
+**EN**
+- **Leafmod Home Assistant integration** (`custom_components/leafmod`, HACS) replacing `leaf_alerty`, `leaf_kanaly` and the AppDaemon app: UI configuration, migration of key, token, alert state and entity ids; OCW channels built in.
+- **"Send logs to HA" screen** (Information > LeafMod): pending log sizes, TCU modem takeover, LZ4 chunks over keep-alive HTTP with a progress bar, resume; in HA a trip report after each upload, a sidebar panel and sensors.
+
 ## 0.6.22 (2026-12-28)
 
 **PL**

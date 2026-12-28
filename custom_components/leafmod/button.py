@@ -6,13 +6,18 @@ from datetime import datetime
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 
-from . import DOMAIN
+from homeassistant.helpers.device_registry import DeviceInfo
+
+from .const import DOMAIN
 
 
-async def async_setup_platform(hass: HomeAssistant, config, add, discovery_info=None) -> None:
-    if discovery_info is None:
-        return
-    add([TestowyAlert(hass.data[DOMAIN])])
+async def async_setup_entry(hass: HomeAssistant, entry, add) -> None:
+    hub = entry.runtime_data
+    urz = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+    b = [TestowyAlert(hub.alerty), Analizuj(hub.logi)]
+    for e in b:
+        e._attr_device_info = urz
+    add(b)
 
 
 class TestowyAlert(ButtonEntity):
@@ -30,3 +35,16 @@ class TestowyAlert(ButtonEntity):
             "tekst": "Alert testowy z Home Assistanta, " + datetime.now().strftime("%H:%M"),
             "poziom": "uwaga", "waznosc_min": 15, "sekundy": 12,
         })
+
+
+class Analizuj(ButtonEntity):
+    """Przelicza raport przejazdów z logów, które już są w HA (np. po zmianie Wh/GID)."""
+    _attr_name = "Leaf przelicz przejazdy"
+    _attr_unique_id = "leafmod_przelicz_przejazdy"
+    _attr_icon = "mdi:chart-timeline-variant"
+
+    def __init__(self, lg) -> None:
+        self._lg = lg
+
+    async def async_press(self) -> None:
+        await self._lg.analizuj()

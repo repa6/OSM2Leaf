@@ -1,0 +1,15 @@
+{
+  "domain": "leafmod",
+  "name": "Leafmod",
+  "version": "0.7.0",
+  "config_flow": true,
+  "documentation": "https://github.com/wbielak-stack/OSM2Leaf/blob/main/leafmod/docs/pl/home-assistant.md",
+  "issue_tracker": "https://github.com/wbielak-stack/OSM2Leaf/issues",
+  "dependencies": ["http", "frontend", "panel_custom"],
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@wbielak-stack"],
+  "iot_class": "local_push",
+  "integration_type": "device",
+  "single_config_entry": true,
+  "requirements": []
+}

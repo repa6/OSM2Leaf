@@ -12,22 +12,14 @@ thunderstorm, an open garage door, charging finished at home.
 
 ## 1. The Home Assistant integration
 
-1. Copy `leafmod/ha/custom_components/leaf_alerty/` to `config/custom_components/` in HA.
-2. Generate a key (64 hex characters), e.g. `openssl rand -hex 32`.
-3. Add to the configuration, e.g. as a package `packages/leaf_alerty.yaml`, following
-   `leafmod/ha/packages/leaf_alerty.yaml.przyklad`:
-
-   ```yaml
-   leaf_alerty:
-     klucz: "YOUR_64_HEX_CHARACTER_KEY"
-   ```
-
-4. Restart Home Assistant.
+Alerts are handled by the **Leafmod** integration (since 0.7; formerly a separate `leaf_alerty`):
+installation, key and migration - [Home Assistant: the Leafmod integration](home-assistant.md).
 
 The integration provides:
-- the service **`leaf_alerty.wyslij`** (send: `tytul` title, `tekst` text, `poziom` severity
+- the service **`leafmod.wyslij_alert`** (send: `tytul` title, `tekst` text, `poziom` severity
   `info`/`uwaga`/`alarm`, `waznosc_min` validity in minutes, `sekundy` seconds on screen, optional
-  `id`), which returns the alert id, and **`leaf_alerty.usun`** (remove),
+  `id`), which returns the alert id, and **`leafmod.usun_alert`** (remove; with the compatibility option also
+  the old `leaf_alerty.wyslij` / `leaf_alerty.usun`),
 - the button **Leaf testowy alert** (test alert),
 - the sensors **Leaf alerty aktywne** (active, with lists of pending and delivered) and
   **Leaf alerty ostatnie odpytanie** (last request),
@@ -36,7 +28,7 @@ The integration provides:
 Example action:
 
 ```yaml
-action: leaf_alerty.wyslij
+action: leafmod.wyslij_alert
 data:
   tytul: "Storm"
   tekst: "Lightning 8 km from home"
@@ -51,9 +43,9 @@ There is no TLS in the head unit, so the car asks over **plain HTTP on port 80**
 protected: request and response are encrypted and signed with the key (ChaCha20-Poly1305). HA answers
 404 to every request without a valid signature.
 
-So the path `/api/leaf_alerty/p` has to be reachable over HTTP without a redirect to HTTPS. With
+So the path `/api/leafmod/a` has to be reachable over HTTP without a redirect to HTTPS. With
 **Cloudflare**: **Rules → Configuration Rules → Create rule**, condition `Hostname equals your.domain`
-**and** `URI Path equals /api/leaf_alerty/p`, settings:
+**and** `URI Path equals /api/leafmod/a`, settings:
 - **Automatic HTTPS Rewrites: Off**,
 - **Browser Integrity Check: Off**: the car sends a bare HTTP/1.0 request without browser headers,
 - **SSL: Off**, if **Always Use HTTPS** is on under SSL/TLS.
@@ -66,7 +58,7 @@ code 403.
 File `~/leaf/leafmod-dane/alerty.json`:
 
 ```json
-{"host": "your.domain", "port": 80, "sciezka": "/api/leaf_alerty/p",
+{"host": "your.domain", "port": 80, "sciezka": "/api/leafmod/a",
  "klucz": "SAME_KEY_AS_IN_HA", "co_ile": 180, "start": 90}
 ```
 
@@ -90,7 +82,7 @@ covered by the tag): voltage before READY, peak charging voltage, current voltag
 Entities: `sensor.leaf_12v_napiecie`, `sensor.leaf_12v_przed_ready` (once per start; attributes
 `srednia_5`, `srednia_poprzednich_5`, `starty`), `sensor.leaf_12v_szczyt_ladowania`,
 `sensor.leaf_12v_stan`. Events: `leaf_12v_start`, `leaf_12v_alarm`. Example automations are in
-`ha/packages/leaf_alerty.yaml.przyklad`; thresholds: [12 V battery](battery-12v.md).
+`ha/packages/leafmod.yaml.przyklad`; thresholds: [12 V battery](battery-12v.md).
 Restart HA after updating the integration. An old integration answers 404 to a request with `a=`;
 the car then carries on without the 12 V data until the next start.
 

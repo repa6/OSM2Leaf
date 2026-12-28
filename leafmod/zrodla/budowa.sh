@@ -7,6 +7,7 @@ TU=$(cd "$(dirname "$0")" && pwd); Z="$TU/../zasoby"
 for x in alerty asystent kanal leafspy modem obd sonda start veup zdarzenie; do
   python3 "$TU/mkpe.py" -o "$Z/dll/wb_$x.dll" "$TU/$x.c"
 done
+python3 "$TU/mkpe.py" -o "$Z/dll/wb_logi.dll" "$TU/logi.c" "$TU/mini_libc.c"
 # ekran ładowarek z TLS: BearSSL (bearssl.sh pobiera źródła i robi zewn/libbearssl-ce.a)
 sh "$TU/bearssl.sh"
 python3 "$TU/mkpe.py" -o "$Z/dll/wb_ladowarki.dll" --cflag=-I"$TU/zewn/bearssl-0.6/inc" \

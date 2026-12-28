@@ -1,0 +1,5 @@
+# Wysyłka logów do HA (wb_logi.dll), skórka .181, slot angielski: Information > Traffic Information > Weather.
+# 8/145 przycisk w menu Information, 5/68 tytuł podmenu, 5/72 pozycja Weather (sprawdzone w emulatorze).
+8	145	LeafMod
+5	68	LeafMod
+5	72	Send logs to HA

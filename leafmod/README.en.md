@@ -94,7 +94,8 @@ For users:
 - [Buttons and programs](docs/en/buttons.md): what can go on which button
 - [Card lock](docs/en/card-lock.md): first insertion, unlocking, recovery
 - [Voice packs](docs/en/voice.md): Piper, Gemini, Amazon Polly, your own recordings, style prompt
-- [Home Assistant alerts](docs/en/ha-alerts.md): HA integration, Cloudflare, test
+- [Home Assistant: the Leafmod integration](docs/en/home-assistant.md): alerts, 12 V, OCW channels, logs from the car, trip panel
+- [Home Assistant alerts](docs/en/ha-alerts.md): navigation bar, Cloudflare, test
 - [DOOM](docs/en/doom.md): controls, exit, limitations
 - [Compatibility with other firmware versions](docs/en/compatibility.md)
 - [Questions and problems](docs/en/faq.md)
