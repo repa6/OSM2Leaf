@@ -1,5 +1,14 @@
 # Historia zmian / Changelog
 
+## 0.6.22 (2026-12-28)
+
+**PL**
+- Ekran baterii ustępuje komunikatom klimatyzacji jak fabryczny ekran zasięgu: na `HVAC_CC_ITR_*` chowa się, a wraca po `TIMEOUT_IMP_HVAC_*` (koniec komunikatu) albo najpóźniej po 8 s. Numery zdarzeń z karty (`adresy.py`, `WBBAT.TXT`/`WB.TXT`), na .181 0x1e5–0x1ed i 0xed1–0xed5.
+- `selfcfg.h`: dłuższa lista parametrów w pliku `.TXT` (160 znaków).
+
+**EN**
+- The battery screen gives way to the navigation's climate messages (hides on `HVAC_CC_ITR_*`, returns on `TIMEOUT_IMP_HVAC_*` or after 8 s), like the factory range screen.
+
 ## 0.6.21 (2026-12-28)
 
 **PL**

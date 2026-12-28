@@ -35,7 +35,7 @@ static int self_params(void *hinst, u32 *out, int n)
     self_path(hinst, L"txt");
     u32 f = CE(CreateFileW, U(g_selfpath), 0x80000000, 1, 0, 3, 0x80, 0);
     if (f == 0xFFFFFFFF) return 0;
-    char b[96]; u32 rd = 0; CE(ReadFile, f, U(b), 95, U(&rd), 0); CE(CloseHandle, f);
+    char b[160]; u32 rd = 0; CE(ReadFile, f, U(b), 159, U(&rd), 0); CE(CloseHandle, f);
     u32 i = 0; int k = 0;
     while (i < rd && k < n) {
         while (i < rd && (b[i] == ' ' || b[i] == ',' || b[i] == ';' || b[i] == '\t')) i++;

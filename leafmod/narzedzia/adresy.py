@@ -493,7 +493,8 @@ def rozwiaz(ob, wz=None):
             'SK_HWK_MAP_CLICK', 'SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK', 'SK_SCT_FAVORITE_LIST_CLICK',
             'SK_SCT_AGREE_CLICK', 'SK_OTH_SCREEN_UNLOCK',
             'CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR', 'CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR',
-            'SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK')}
+            'SK_SCT_CHARGING_STATION_CLICK', 'SK_SCT_CHARGE_SPOT_SHOW_CLICK',
+            'HVAC_CC_ITR_AC_OFF_OPE', 'HVAC_CC_ITR_STATUS_CHANGE_OPE', 'TIMEOUT_IMP_HVAC_AC_TURN', 'TIMEOUT_IMP_HVAC_TURN_OFF')}
         A['stany'] = {n: stany.get(n) for n in ('CWS_INFO_FAVORITE_CHANNEL_LIST_INI',)}
     except Exception as e:          # brak OSM2Leaf nk_decomp albo inny układ .data
         A['zdarzenia_opis'] = 'nie odczytano tablicy nazw zdarzeń ScreenStateCC (%s)' % type(e).__name__

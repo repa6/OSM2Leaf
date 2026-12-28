@@ -622,7 +622,7 @@ def _przyciski(img, plan, log, Z):
                 p = ','.join('0x%x' % x for x in [zd[ZG.PRZYCISK_ZDARZENIE[wlasny]], A['EVH_IAT'],
                                                    zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0,
                                                    zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0] + (inne + [0, 0, 0])[:3]
-                             + (_klawisze(zd) if akcja == 'bateria' else []))
+                             + (_klawisze(zd) + [0] + _komunikaty(zd) if akcja == 'bateria' else []))
             elif akcja == 'serwis':
                 p = '0x%x,0x%x' % (zd['SK_HWK_MAP_CLICK'], zd['SK_SCT_SELF_DIAGNOSTIC_MENU_CLICK'])
             else:
@@ -863,6 +863,15 @@ def _klawisze(zd):
     return [a, b] if a and b and b - a == 14 else [0, 0]
 
 
+def _komunikaty(zd):
+    """komunikaty klimatyzacji nawigacji (HVAC_CC_ITR_*: pierwszy, ostatni) i ich koniec
+    (TIMEOUT_IMP_HVAC_*: pierwszy, ostatni): ekran baterii chowa się na czas komunikatu i wraca"""
+    a, b = zd.get('HVAC_CC_ITR_AC_OFF_OPE'), zd.get('HVAC_CC_ITR_STATUS_CHANGE_OPE')
+    c, d = zd.get('TIMEOUT_IMP_HVAC_AC_TURN'), zd.get('TIMEOUT_IMP_HVAC_TURN_OFF')
+    ok = a and b and c and d and b - a == 8 and d - c == 4
+    return [a, b, c, d] if ok else [0, 0, 0, 0]
+
+
 def _autostart(img, log, Z, alerty, zegar, plan=None):
     """Autostart (leaf_hook --site auto): wba.dll = wb_start.dll, który rejestruje sterownik zegara
     (wbczas.dll) i ładuje alerty (wbalert.dll + wba.cfg). Po przyciskach: trampolina długiego TALK
@@ -906,7 +915,7 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
         if lt.get('ladowarki_menu'):
             inne += _menu_ladowarek(zd)
         p = [(wlasny + [0])[0], A['EVH_IAT'], zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_ON_REAR') or 0, zd.get('CAMERA_CC_ITR_VIDEO_SCREEN_OFF_REAR') or 0]
-        p += (inne + [0, 0, 0])[:3] + _klawisze(zd) + [1]
+        p += (inne + [0, 0, 0])[:3] + _klawisze(zd) + [1] + _komunikaty(zd)
         tmp = os.path.join(K.KARTY, 'tmp'); os.makedirs(tmp, exist_ok=True)
         txt = os.path.join(tmp, 'WBBAT.TXT')
         with open(txt, 'w') as f:

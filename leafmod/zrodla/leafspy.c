@@ -42,6 +42,12 @@ static u32 EV_CAMON = 0x0068, EV_CAMOFF = 0x0067, EV_INNE[3];
 /* przyciski sprzętowe SK_HWK_* (EV_HWK0..EV_HWK1): MAPA, MENU, BACK, TEL... chowają ekran; COMMON_OPERATION,
  * DAY_NIGHT i ENTER (pokrętło) nie. g_tryb 1: załadowany z autostartu jako ekran po uruchomieniu (wbbat.dll) */
 static u32 EV_HWK0, EV_HWK1, g_tryb;
+/* komunikaty nawigacji, na które ekran ustępuje jak fabryczny ekran zasięgu: klimatyzacja
+ * (HVAC_CC_ITR_AC_OFF_OPE..STATUS_CHANGE_OPE, .181: 0x1e5..0x1ed) - chowa się, a wraca po końcu
+ * komunikatu (TIMEOUT_IMP_HVAC_AC_TURN..TURN_OFF, 0xed1..0xed5) albo najpóźniej po KOM_MAX ms */
+static u32 EV_KOM0 = 0x1e5, EV_KOM1 = 0x1ed, EV_KOMK0 = 0xed1, EV_KOMK1 = 0xed5;
+static volatile u32 g_chwila, g_tchw, g_nchw;
+#define KOM_MAX 8000
 #define ZX (W - 18 - 128)          /* "Zamknij": to samo miejsce co w ładowarkach */
 #define ZY 8
 static u32 g_aui, g_auiold, g_przel;
@@ -641,6 +647,11 @@ static void hook_evh(u32 ctx, u32 id)
         if (g_camhid) { g_camhid = 0; if (g_ready) g_want = 1; }
         if (g_ev) CE(EventModify, g_ev, 3);
     }
+    if (EV_KOM0 && id >= EV_KOM0 && id <= EV_KOM1) {          /* komunikat: ustąp na chwilę */
+        if (g_want || g_chwila) { g_want = 0; g_chwila = 1; g_tchw = tnow; g_nchw++; if (g_ev) CE(EventModify, g_ev, 3); }
+    } else if (EV_KOMK0 && id >= EV_KOMK0 && id <= EV_KOMK1 && g_chwila) {   /* komunikat zgasł: wróć */
+        g_chwila = 0; g_nchw++; if (g_ready && !g_cam && !g_camdu) g_want = 1; if (g_ev) CE(EventModify, g_ev, 3);
+    }
     for (int i = 0; i < 3; i++)
         if (EV_INNE[i] && id == EV_INNE[i] && id != EV_RANGE && !swiezy) { g_camhid = 0; if (g_want) { g_want = 0; g_hidewhy = id; g_nhw++; if (g_ev) CE(EventModify, g_ev, 3); } }
     if (g_tryb && id == EV_RANGE) {}                /* z autostartu: przycisk przełącza przez drugą kopię (WBBAT_PRZELACZ) */
@@ -784,8 +795,10 @@ static u32 worker(void *arg)
     u32 t0 = CE0(GetTickCount);
     g_tab = find_table();
     n = scpy(b, "table phys="); n += whex(b + n, g_tab, 8); n += scpy(b + n, " scan_ms="); n += wdec(b + n, CE0(GetTickCount) - t0); line(b, n);
-    { u32 p[10] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0, 0x086a, 0x0878, 0 }; self_params(g_hinst, p, 10); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
-      EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; EV_HWK0 = p[7]; EV_HWK1 = p[8]; g_tryb = p[9]; }
+    { u32 p[14] = { 0x086a, 0x01cd81e4, 0x0068, 0x0067, 0, 0, 0, 0x086a, 0x0878, 0, 0x1e5, 0x1ed, 0xed1, 0xed5 };
+      int np = self_params(g_hinst, p, 14); EV_RANGE = p[0]; IAT_EVENTHANDLER = (volatile u32 *)p[1]; EV_CAMON = p[2]; EV_CAMOFF = p[3];
+      EV_INNE[0] = p[4]; EV_INNE[1] = p[5]; EV_INNE[2] = p[6]; EV_HWK0 = p[7]; EV_HWK1 = p[8]; g_tryb = p[9];
+      if (np > 10) { EV_KOM0 = p[10]; EV_KOM1 = p[11]; EV_KOMK0 = p[12]; EV_KOMK1 = p[13]; } }
     n = scpy(b, "toggle event 0x"); n += whex(b + n, EV_RANGE, 3); line(b, n);
     n = scpy(b, "camera events 0x"); n += whex(b + n, EV_CAMON, 3); n += scpy(b + n, " 0x"); n += whex(b + n, EV_CAMOFF, 3); line(b, n);
     install_hook();
@@ -862,13 +875,19 @@ static u32 worker(void *arg)
         if (g_tab && now - tdata >= 1000) { read_table(now, t0, (it++ % 30) == 0); aku_po_kroku(now); tdata = now; redraw = 1; }
         if (g_tap) {
             g_tap = 0;
-            if (g_tapx >= ZX - 4 && g_tapx < ZX + 132 && g_tapy < ZY + 46) g_want = 0;      /* Zamknij */
+            if (g_tapx >= ZX - 4 && g_tapx < ZX + 132 && g_tapy < ZY + 46) { g_want = 0; g_chwila = 0; }   /* Zamknij */
             else if (g_tapy < 56 && (int)g_tapx >= tab_x[0] && (int)g_tapx < tab_x[2]) {      /* karty */
                 u32 s = (int)g_tapx >= tab_x[1] ? 1 : 0;
                 if (s != g_strona) { g_strona = s; redraw = 1; }
             }
         }
+        if (g_chwila && now - g_tchw > KOM_MAX) {          /* koniec komunikatu bez zdarzenia */
+            g_chwila = 0; if (g_ready && !g_cam && !g_camdu) g_want = 1;
+            line("komunikat: powrot po czasie", 27);
+        }
+        { static u32 nchw; if (g_nchw != nchw) { nchw = g_nchw; line(g_chwila ? "komunikat nawigacji - ekran ustepuje" : "komunikat zgasl - ekran wraca", g_chwila ? 36 : 29); } }
         if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) {
+            if (g_chwila) { g_chwila = 0; g_want = 1; } else
             if (g_cam || g_camdu) g_camhid ^= 1; else if (g_ready) g_want ^= 1;
             n = scpy(b, "przycisk -> "); n += scpy(b + n, g_cam || g_camdu ? "kamera, zapamietane" : g_want ? "pokaz" : "schowaj"); line(b, n);
         }
