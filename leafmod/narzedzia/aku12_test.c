@@ -14,7 +14,10 @@ int main(int argc, char **argv)
     char l[256]; int raw = -1, rdy = -1, stan = -1; unsigned tk = 0, t = 0;
     while (fgets(l, sizeof l, f)) {
         unsigned tt, id, v; char hx[17];
-        if (!strncmp(l, "===", 3)) { if (a.ok) break; continue; }       /* tylko pierwsza sesja */
+        if (!strncmp(l, "===", 3)) {                                    /* nowa sesja radia */
+            if (a.ok) printf("start %.2f V  szczyt %.2f V  podtrz. po %d s  alarmy 0x%02x\n", a.v_start / 100.0, a.v_szczyt / 100.0, a.t_podtrz, a.alarmy);
+            printf("%s", l); aku_init(&a, &AKU_DOMYSLNE, 0); raw = rdy = -1; stan = -1; tk = 0; continue;
+        }
         if (sscanf(l, "%u %x %u %16s", &tt, &id, &v, hx) != 4 || strlen(hx) != 16) continue;
         unsigned char b[8]; for (int i = 0; i < 8; i++) { unsigned x; sscanf(hx + 2 * i, "%2x", &x); b[i] = x; }
         t = tt;
@@ -23,7 +26,7 @@ int main(int argc, char **argv)
             if (a.stan != stan) { printf("%6.1f s  %-14s %5.2f V\n", tk / 1000.0, ST[a.stan], a.v / 100.0); stan = a.stan; }
             if (a.nowe) printf("%6.1f s  ALARM 0x%02x (%.2f V)\n", tk / 1000.0, a.al_kod, a.al_v / 100.0);
         }
-        if (id == 0x625) raw = v ? b[2] : -1;
+        if (id == 0x625) raw = v && (b[3] & 0x10) ? b[2] : -1;
         if (id == 0x50a) rdy = v ? (b[0] >> 7) & 1 : -1;
     }
     printf("start %.2f V  szczyt %.2f V  teraz %.2f V  podtrzymanie po %d s  alarmy 0x%02x  paczka %08x  wykres %d pkt co %u s\n",

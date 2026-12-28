@@ -1,5 +1,19 @@
 # Historia zmian / Changelog
 
+## 0.6.21 (2026-12-28)
+
+**PL**
+- Ekran baterii przy ładowaniu: rodzaj (AC/CHAdeMO z `0x510`), moc teraz i średnia (z przyrostu GID), przybyło kWh, czas – w miejscu pasków mocy.
+- Temperatura pakietu poprawiona: `0x5b3` bajt 0 × 0,5 − 40 °C (było /4 – przy 0 °C pokazywało 20 °C); zgodna z `0x5C0` i wskaźnikiem w aucie.
+- „Od startu auta”: z baterii (GID), napęd, odzysk, ogrzewanie i reszta; odrzucane puste i nieważne ramki `0x260` (dawały fałszywe kWh).
+- Kamera: ekran nie zasłania obrazu z kamery także bez zdarzenia (wsteczny przed startem programu) – nawigacja wyłącza wtedy swój najwyższy poziom DPPR; ekran wraca, gdy kamera zgaśnie.
+- Przycisk: przez 1,5 s po pokazaniu inne zdarzenia nie chowają ekranu (ekran znikał zaraz po pokazaniu); w logu powód schowania i zdarzenia ScreenState przy otwartym ekranie.
+- 12 V: odczyt tylko z bitem ważności (0xFF dawało 15,94 V), stan „ładowanie” także bez READY (ładowanie z wtyczki), ostrzeżenie o rozładowaniu na zapłonie bez READY (< 11,0 V przez 30 s), napięcie przed READY tylko bez ładowania.
+- `leafmod przejazdy`: ładowanie z trybu `0x510` (rodzaj, wykres mocy, najwyższa moc), temperatura pakietu na początku i końcu.
+
+**EN**
+- Battery screen while charging: type, current and average power, energy added, time. Pack temperature fixed (×0.5 − 40 °C). Trip energy from GID, garbage `0x260` frames dropped. Screen no longer covers the camera without an event; less flicker on toggle. 12 V validity bit, charging without READY, drain warning.
+
 ## 0.6.20 (2026-12-28)
 
 **PL**

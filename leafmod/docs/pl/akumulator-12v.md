@@ -8,7 +8,8 @@ Ostrzeżenia wyświetla pasek u góry ekranu (ten sam co alerty z HA, z napisem 
 
 ## Skąd dane
 
-- Napięcie: ramka `0x625` (moduł nadwozia), bajt 2, w krokach 1/16 V. Opis szyny Leafa nie zna
+- Napięcie: ramka `0x625` (moduł nadwozia), bajt 2, w krokach 1/16 V, ważne tylko z bitem 4 bajtu 3
+  (bez niego bajt 2 ma 0xFF = brak odczytu). Opis szyny Leafa nie zna
   tego bajtu; rozpoznany z zapisu sondy CAN: 11,6 V przed READY, 14,3–14,75 V po READY
   (DC-DC ładuje), po ok. 9 minutach 12,9 V (podtrzymanie). **Sprawdź raz multimetrem** na klemach
   (zapłon bez READY i w READY); jeśli wychodzi inaczej, popraw `skala` w `wb12v.cfg`.
@@ -19,8 +20,8 @@ Ostrzeżenia wyświetla pasek u góry ekranu (ten sam co alerty z HA, z napisem 
 
 | Stan | Znaczenie |
 |---|---|
-| bez ładowania | przed READY: DC-DC wyłączona, napięcie samego akumulatora pod obciążeniem zapłonu |
-| ładowanie | READY, napięcie od 13,5 V: DC-DC ładuje akumulator |
+| bez ładowania | DC-DC wyłączona (zapłon bez READY): napięcie samego akumulatora pod obciążeniem |
+| ładowanie | napięcie od 13,5 V: DC-DC ładuje akumulator (w READY albo przy ładowaniu z wtyczki) |
 | podtrzymanie | READY, 12,7–13,5 V: akumulator naładowany, DC-DC trzyma niższe napięcie |
 | za niskie | READY, po pierwszej minucie poniżej progu `niskie` |
 | przepięcie | powyżej progu `wysokie` |
@@ -32,7 +33,7 @@ Każde najwyżej raz na uruchomienie radia. Domyślne progi (w nawiasach klucz w
 | Ostrzeżenie | Kiedy | Poziom |
 |---|---|---|
 | Akumulator 12 V słaby | najniższe napięcie przed READY < 11,5 V (`start_uwaga`) | uwaga |
-| Akumulator 12 V rozładowany | przed READY < 11,0 V (`start_alarm`) | alarm |
+| Akumulator 12 V rozładowany | przed READY < 11,0 V (`start_alarm`) albo bez ładowania i bez READY poniżej 11,0 V przez 30 s (zapłon bez READY rozładowuje 12 V) | alarm |
 | 12 V: przetwornica nie ładuje | 40 s po READY (`czas_ladowania`) napięcie nie przekroczyło 13,2 V (`ladowanie_min`) | alarm |
 | 12 V za niskie w READY | po pierwszej minucie READY przez 30 s < 12,5 V (`niskie`) | alarm |
 | 12 V: za wysokie napięcie | przez 5 s > 15,2 V (`wysokie`) | alarm |

@@ -9,11 +9,12 @@ z wykresami) i przejazdy.csv. Tylko biblioteka standardowa Pythona.
 
 Każde uruchomienie radia to osobna sesja w obu plikach. Rodzaj sesji:
   jazda      - przejechane co najmniej 0,3 km,
-  ładowanie  - GID wzrosły o co najmniej 3 w sesji od 5 min (auto stoi),
+  ładowanie  - 0x510 podaje tryb ładowania (albo GID wzrosły o 3 w sesji od 5 min),
   postój     - reszta (zapłon/ACC bez jazdy).
 
 Dane i skale (ramki szyny AV-CAN z tabeli VcanLIB radia):
-  0x5b3  GID (bajt 4 bit 0 + bajt 5), SOH, paski naładowania, temperatura pakietu (bajt 0 / 4 °C)
+  0x5b3  GID (bajt 4 bit 0 + bajt 5), SOH, paski naładowania, temperatura pakietu (bajt 0 × 0,5 - 40 °C,
+         zgodna z 0x5C0 i wskaźnikiem w aucie; 0xfe/0xff = brak)
   0x5c5  licznik km (bajty 1-3)
   0x355  prędkość (bajty 0-1 / 100 km/h)
   0x260  moc napędu: ((b2<<8|b3)>>4) - 400, × 0,162 kW (sprawdzone na 9 jazdach: energia
@@ -22,6 +23,7 @@ Dane i skale (ramki szyny AV-CAN z tabeli VcanLIB radia):
          zewnętrzna b7 / 2 - 40 °C. Odczyt mocy klimy jest zaniżony (z ΔGID wychodzi ~2,9× więcej
          na ogrzewanie), więc raport pokazuje go tylko pomocniczo.
   0x50a  READY: bajt 0 bit 7
+  0x510  ładowanie: bajt 1 bity 0-2 (1 AC 110 V, 2 AC, 3 CHAdeMO)
   0x625  akumulator 12 V: bajt 2 / 16 V, ważny gdy bit 4 bajtu 3 (0xFF przy zgaszonym bicie = brak)
 Energia z baterii = ΔGID × Wh/GID (domyślnie 80, --wh-gid). „Napęd" to dodatnia energia z 0x260
 (--skala-mocy), „odzysk" ujemna, „ogrzewanie i reszta" = energia z baterii - napęd netto.
@@ -185,7 +187,11 @@ def analiza(s, wh_gid):
     b5 = [b for t, b in s.ramki(0x5b3) if gid_5b3(b)]
     r['soh'] = b5[-1][1] >> 1 if b5 else None
     r['paski'] = (b5[-1][6] >> 3) & 0x1f if b5 else None
-    r['t_pakietu'] = b5[-1][0] / 4 if b5 else None
+    tp = [b[0] / 2 - 40 for b in b5 if b[0] < 0xfe]
+    r['t_pakietu'] = tp[-1] if tp else None
+    r['t_pakietu0'] = tp[0] if tp else None
+    tryby = [b[1] & 7 for t, b in s.ramki(0x510)]
+    r['lad_tryb'] = max(set(tryby), key=tryby.count) if tryby and any(tryby) else 0
     tz = [b[7] / 2 - 40 for t, b in s.ramki(0x510) if b[7] not in (0, 0xff)]
     r['t_zewn'] = sorted(tz)[len(tz) // 2] if tz else None
     dg = (r['gid0'] - r['gid1']) if gids else 0
@@ -222,7 +228,7 @@ def analiza(s, wh_gid):
     # rodzaj
     if r['km'] >= 0.3:
         r['rodzaj'] = 'jazda'
-    elif gids and r['gid1'] - r['gid0'] >= 3 and r['min'] >= 5:   # mniej to odbicie GID po jeździe
+    elif r['lad_tryb'] or (gids and r['gid1'] - r['gid0'] >= 3 and r['min'] >= 5):   # tryb ładowania z 0x510
         r['rodzaj'] = 'ładowanie'
     else:
         r['rodzaj'] = 'postój'
@@ -424,16 +430,27 @@ def raport(wyn, zrodlo, wh_gid, skala):
         tm = r['min'] * 60
         o.append('<h1>%d. %s · %s · %s min</h1>' % (n, r['rodzaj'], kiedy(r['czas']), f(r['min'])))
         if r['rodzaj'] == 'ładowanie':
-            o.append('<div class="k"><div>naładowano<b>%s kWh</b></div><div>GID<b>%s → %s</b></div><div>średnia moc<b>%s kW</b></div>'
-                     '<div>12 V najniżej bez ładowania<b>%s V</b></div></div>' % (f(-r['kwh'], 2), r['gid0'], r['gid1'], f(r['lad_kw'], 1),
-                                                                             f(r['v12_bez_lad_min'], 2)))
+            moc = []
+            g = r['_g']
+            kroki = [(t, x) for (t, x), (t0, x0) in zip(g[1:], g) if x > x0]
+            for i in range(3, len(kroki)):           # moc z 3 ostatnich przyrostów GID
+                (ta, ga), (tb, gb) = kroki[i - 3], kroki[i]
+                if tb > ta:
+                    moc.append((tb, (gb - ga) * wh_gid / 1000 / ((tb - ta) / 3600)))
+            r['lad_max'] = max([m for t, m in moc], default=None)
+            o.append('<div class="k"><div>rodzaj<b>%s</b></div><div>naładowano<b>%s kWh</b></div><div>GID<b>%s → %s</b></div><div>średnia moc<b>%s kW</b></div>'
+                     '<div>najwyższa moc<b>%s kW</b></div><div>pakiet<b>%s → %s °C</b></div><div>12 V najniżej bez ładowania<b>%s V</b></div></div>'
+                     % ({1: 'AC 110 V', 2: 'AC', 3: 'CHAdeMO'}.get(r['lad_tryb'], '?'), f(-r['kwh'], 2), r['gid0'], r['gid1'],
+                        f(r['lad_kw'], 1), f(r['lad_max'], 1), f(r['t_pakietu0'], 1), f(r['t_pakietu'], 1), f(r['v12_bez_lad_min'], 2)))
+            if moc:
+                o.append(wykres([('moc ładowania (z przyrostu GID)', '#2e7d32', moc, False)], tm, y_min=0, jedn='kW'))
         else:
             o.append('<div class="k"><div>dystans<b>%s km</b></div><div>licznik<b>%s → %s km</b></div><div>GID<b>%s → %s</b></div>'
                      '<div>z baterii<b>%s kWh</b></div><div>zużycie<b>%s Wh/km</b></div><div>napęd / odzysk<b>%s / %s kWh</b></div>'
-                     '<div>ogrzewanie i reszta<b>%s kWh</b></div><div>klima wg 0x510<b>%s kWh</b></div><div>temp. zewn. / pakietu<b>%s / %s °C</b></div>'
+                     '<div>ogrzewanie i reszta<b>%s kWh</b></div><div>klima wg 0x510<b>%s kWh</b></div><div>temp. zewn. / pakietu<b>%s / %s → %s °C</b></div>'
                      '<div>SOH / paski naładowania<b>%s %% / %s</b></div><div>12 V przed READY<b>%s V</b></div><div>12 V szczyt / min w READY<b>%s / %s V</b></div></div>'
                      % (f(r['km']), r['odo0'] or '–', r['odo1'] or '–', r['gid0'], r['gid1'], f(r['kwh'], 2), f(r['wh_km'], 0),
-                        f(r['nap'], 2), f(r['odz'], 2), f(r['reszta'], 2), f(r['klima'], 2), f(r['t_zewn'], 1), f(r['t_pakietu'], 1),
+                        f(r['nap'], 2), f(r['odz'], 2), f(r['reszta'], 2), f(r['klima'], 2), f(r['t_zewn'], 1), f(r['t_pakietu0'], 1), f(r['t_pakietu'], 1),
                         r['soh'] if r['soh'] is not None else '–', r['paski'] if r['paski'] is not None else '–',
                         f(r['v12_przed'], 2), f(r['v12_szczyt'], 2), f(r['v12_min_ready'], 2)))
         s = r['_s']
@@ -455,8 +472,8 @@ def raport(wyn, zrodlo, wh_gid, skala):
     return strony
 
 
-POLA = ['kiedy', 'rodzaj', 'lad_kw', 'min', 'ready_min', 'jazda_min', 'km', 'odo0', 'odo1', 'vsr', 'vmax', 'gid0', 'gid1', 'kwh', 'wh_km',
-        'nap', 'odz', 'reszta', 'klima', 't_zewn', 't_pakietu', 'soh', 'paski', 'v12_przed', 'v12_szczyt', 'v12_min_ready',
+POLA = ['kiedy', 'rodzaj', 'lad_tryb', 'lad_kw', 'min', 'ready_min', 'jazda_min', 'km', 'odo0', 'odo1', 'vsr', 'vmax', 'gid0', 'gid1', 'kwh', 'wh_km',
+        'nap', 'odz', 'reszta', 'klima', 't_zewn', 't_pakietu0', 't_pakietu', 'soh', 'paski', 'v12_przed', 'v12_szczyt', 'v12_min_ready',
         'v12_podtrz', 'v12_bez_lad_min']
 
 

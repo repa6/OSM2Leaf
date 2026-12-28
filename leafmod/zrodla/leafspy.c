@@ -74,6 +74,11 @@ static volatile u32 g_tap, g_tapx, g_tapy;   /* EV_INNE: przyciski innych ekran�
 static void *g_hinst;
 static u32 g_started, g_tab, g_ramhi = 0x10000000u;
 static volatile u32 g_cam, g_camhid, g_ncam;
+/* obraz kamery bez zdarzenia (np. wsteczny włączony zanim program wystartował): nawigacja wyłącza wtedy
+ * swój najwyższy poziom w DPPR (bit 3 najniższej cyfry: 7600b098 -> 7600b110/b104/9180...). */
+static volatile u32 g_camdu, g_ncamdu, g_tshow, g_hidewhy, g_nhw;
+#define NEVL 32
+static volatile u32 g_evl[NEVL][2], g_evw;   /* zdarzenia ScreenState przy otwartym ekranie: (czas, id) */
 static volatile u32 g_want, g_visible, g_ready, g_lastacc, g_ev, g_front, g_nshow, g_nhide;
 #define KEYLOG 16
 static volatile u32 g_keyt[KEYLOG], g_keyacc[KEYLOG], g_keyw;   /* naciśnięcia do logu (zapisuje worker) */
@@ -86,8 +91,26 @@ struct vals {
     int klima100, klima_on, out10;
     int avail, regen, motor_raw;
     int odo;
+    int chg;                               /* 0x510 bajt 1 bity 0-2: 0 nie, 1 AC 110 V, 2 AC, 3 CHAdeMO */
 };
 static struct vals V;
+#define LADN 4
+static struct { u32 t0, t[LADN]; int g0, glast, n; } L;   /* bieżące ładowanie: czasy kolejnych przyrostów GID */
+/* moc ładowania teraz (0,1 kW): z ostatnich przyrostów GID; gdy kolejny się spóźnia, maleje */
+static int lad_teraz(u32 now)
+{
+    if (L.n < 2) return -1;
+    u32 okno = L.t[L.n - 1] - L.t[0], krok = okno / (L.n - 1), od = now - L.t[L.n - 1];
+    if (!okno) return -1;
+    if (od > krok) return (int)(GID_WH * 36000u / (od ? od : 1));          /* 1 GID w czasie od ostatniego */
+    return (int)((u32)(L.n - 1) * GID_WH * 36000u / okno);
+}
+static int lad_srednio(u32 now)
+{
+    u32 dt = now - L.t0;
+    if (!L.t0 || dt < 60000 || V.gids <= L.g0) return -1;
+    return (int)((u32)(V.gids - L.g0) * GID_WH * 36000u / dt);
+}
 static int trip_gid0 = -1, trip_odo0 = -1;
 static aku_t A;                          /* akumulator 12 V */
 static volatile u32 g_strona;            /* 0 bateria, 1 akumulator 12 V */
@@ -170,15 +193,25 @@ static void read_table(u32 now, u32 t0, int full)
         line(b, n);
     }
     const unsigned char *d;
-    if ((d = recdata(0x5b3))) { V.ok5b3 = 1; V.temp10 = d[0] * 25 / 10; V.soh = d[1] >> 1; V.gids = ((d[4] & 1) << 8) | d[5]; V.bars = (d[6] >> 3) & 0x1f; }
-    if ((d = recdata(0x510))) { V.ok510 = 1; V.klima100 = ((d[3] >> 1) & 0x3f) * 25; V.klima_on = (d[3] >> 7) & 1; V.out10 = d[7] * 5 - 400; }
+    /* 0x5b3 bajt 0: temperatura pakietu 0,5 °C/bit od -40 °C (zgodne z 0x5C0 LB_HistData_Temperature
+     * i wskaźnikiem w aucie; 0xfe/0xff = brak) */
+    if ((d = recdata(0x5b3))) { V.ok5b3 = 1; if (d[0] < 0xfe) V.temp10 = d[0] * 5 - 400; V.soh = d[1] >> 1; V.gids = ((d[4] & 1) << 8) | d[5]; V.bars = (d[6] >> 3) & 0x1f; }
+    if ((d = recdata(0x510))) { V.ok510 = 1; V.chg = d[1] & 7; V.klima100 = ((d[3] >> 1) & 0x3f) * 25; V.klima_on = (d[3] >> 7) & 1; V.out10 = d[7] * 5 - 400; }
     if ((d = recdata(0x260))) { V.ok260 = 1; V.avail = d[0]; V.regen = d[1]; V.motor_raw = (d[2] << 8) | d[3]; }
     if ((d = recdata(0x5c5))) { V.ok5c5 = 1; V.odo = (d[1] << 16) | (d[2] << 8) | d[3]; }
     {
         const unsigned char *a = recdata(0x625), *r = recdata(0x50a);
-        aku_krok(&A, now, a ? a[2] : -1, r ? (r[0] >> 7) & 1 : -1);
+        aku_krok(&A, now, a && (a[3] & 0x10) ? a[2] : -1, r ? (r[0] >> 7) & 1 : -1);
     }
     if (V.ok5b3 && trip_gid0 < 0) trip_gid0 = V.gids;
+    /* ładowanie: moc z przyrostu GID (1 GID = 80 Wh) */
+    if (V.chg && V.ok5b3) {
+        if (!L.t0) { L.t0 = now; L.g0 = V.gids; L.n = 0; L.glast = V.gids; }
+        if (V.gids > L.glast) {
+            if (L.n == LADN) { for (int i = 1; i < LADN; i++) L.t[i - 1] = L.t[i]; L.n--; }
+            L.t[L.n++] = now; L.glast = V.gids;
+        }
+    } else if (!V.chg) L.t0 = 0;
     if (V.ok5c5 && trip_odo0 < 0) trip_odo0 = V.odo;
 }
 
@@ -282,6 +315,7 @@ static void naglowek(void)
 
 static void render_bat(void);
 static void render_12v(void);
+static void sset(char *d, const char *s);
 static void render(void)
 {
     fill(0, 0, W, H, C_BLACK);
@@ -337,16 +371,20 @@ static void render_bat(void)
     {
         int tx = 520, y = 66;
         text(&f13, tx, y, "OD STARTU AUTA", C_GREY, C_BLACK); y += 20;
-        int pos_wh10 = (int)(e_pos_ws / 36000), neg_wh10 = (int)(e_neg_ws / 36000), kli_wh10 = (int)(e_kli_ws / 36000);
-        static const char *ET[3] = { "napęd", "odzysk", "inne niż jazda" };
-        const int EV[3] = { pos_wh10, neg_wh10, kli_wh10 };
-        for (int i = 0; i < 3; i++) {
+        /* z baterii: ubytek GID (pewne, ±1 GID); napęd i odzysk: moc z 0x260; reszta = ogrzewanie,
+         * klima, światła, 12 V (z baterii - napęd netto) */
+        int pos_wh10 = (int)(e_pos_ws / 36000), neg_wh10 = (int)(e_neg_ws / 36000);
+        int bat_wh10 = used_wh > 0 ? used_wh / 10 : 0;
+        int res_wh10 = bat_wh10 - (pos_wh10 - neg_wh10); if (res_wh10 < 0 || !bat_wh10) res_wh10 = 0;
+        static const char *ET[4] = { "z baterii (GID)", "napęd", "odzysk", "ogrzewanie i reszta" };
+        const int EV[4] = { bat_wh10, pos_wh10, neg_wh10, res_wh10 };
+        for (int i = 0; i < 4; i++) {
             n = wfix(b, EV[i], 2); n += scpy(b + n, " kWh"); b[n] = 0;
-            text(&f20m, tx, y, b, i == 1 ? C_GREEN : C_TEXT, C_BLACK);
+            text(&f20m, tx, y, b, i == 0 ? C_WHITE : i == 2 ? C_GREEN : C_TEXT, C_BLACK);
             text(&f13, tx + 150, y + 6, ET[i], C_GREY, C_BLACK);
             y += 28;
         }
-        text(&f13, tx, y, "inne = klima/ogrzewanie, bez 12 V", C_DIM, C_BLACK); y += 26;
+        y += 6;
         n = wdec(b, km); n += scpy(b + n, " km"); b[n] = 0; x = text(&f20m, tx, y, b, C_TEXT, C_BLACK);
         n = wfix(c, eff100 / 10, 1); n += scpy(c + n, " km/kWh"); c[n] = 0;
         text(&f20m, x + 24, y, c, (km >= 2 && used_wh > 0) ? C_TEXT : C_DIM, C_BLACK); y += 34;
@@ -354,6 +392,26 @@ static void render_bat(void)
         text(&f20m, tx, y, V.ok5b3 ? b : "pakiet —", C_TEXT, C_BLACK);
     }
 
+    /* ładowanie: zamiast pasków mocy (napęd stoi) - moc teraz i średnia, przybyło, czas */
+    if (V.chg) {
+        static const char *RL[4] = { "", "AC 110 V", "AC", "CHAdeMO" };
+        u32 now = CE0(GetTickCount);
+        int pt = lad_teraz(now), ps = lad_srednio(now);
+        x = text(&f22b, 18, 376, "ŁADOWANIE", C_GREEN, C_BLACK);
+        text(&f22b, x + 14, 376, RL[V.chg & 3], C_TEXT, C_BLACK);
+        static const char *LB[4] = { "MOC TERAZ", "ŚREDNIO", "PRZYBYŁO", "CZAS" };
+        int dg = L.t0 && V.gids > L.g0 ? V.gids - L.g0 : 0;
+        u32 sek = L.t0 ? (now - L.t0) / 1000 : 0;
+        for (int i = 0; i < 4; i++) {
+            int bx = 18 + i * 196;
+            text(&f13, bx, 410, LB[i], C_GREY, C_BLACK);
+            if (i < 2) { int p = i ? ps : pt; if (p >= 0) { n = wfix(b, p, 1); n += scpy(b + n, " kW"); b[n] = 0; } else sset(b, "—"); }
+            else if (i == 2) { n = scpy(b, "+"); n += wfix(b + n, dg * GID_WH / 10, 2); n += scpy(b + n, " kWh"); b[n] = 0; }
+            else { n = wdec(b, sek / 60); n += scpy(b + n, " min"); b[n] = 0; }
+            text(&f26m, bx, 428, b, i == 0 ? C_WHITE : C_TEXT, C_BLACK);
+        }
+        return;
+    }
     /* trzy paski: napęd / dostępna moc, odzysk / dostępny odzysk, klima / 7 kW */
     {
         int pk = g_pkw10 > 0 ? g_pkw10 : 0, rk = g_pkw10 < 0 ? -g_pkw10 : 0;      /* 0,1 kW */
@@ -525,8 +583,16 @@ static u32 keeper(void *arg)                 /* pilnuje, żeby nasza płaszczyzn
 {
     CE(SetKMode, 1);                         /* tryb jądra jest per wątek: bez tego dostęp do DU = wyjątek */
     for (;;) {
+        if (g_want && !g_visible && !(R(DPPR) & 0x8)) {   /* nawigacja pokazuje kamerę: poczekaj */
+            if (!g_camdu) { g_camdu = 1; g_ncamdu++; }
+            g_camhid = 1; g_want = 0;
+        }
+        if (g_camdu && !g_visible && (R(DPPR) & 0x8)) {   /* kamera zgasła: wróć */
+            g_camdu = 0; g_ncamdu++;
+            if (g_camhid && !g_cam) { g_camhid = 0; if (g_ready) g_want = 1; }
+        }
         if (g_want != g_visible) {               /* pokaż/ukryj tutaj: wysoki priorytet, bez wyścigu z rysowaniem */
-            if (g_want) { plane_show(); g_visible = 1; g_nshow++; }
+            if (g_want) { plane_show(); g_visible = 1; g_nshow++; g_tshow = CE0(GetTickCount); }
             else { g_visible = 0; plane_hide(); g_nhide++; }
         }
         if (g_visible) {
@@ -539,6 +605,10 @@ static u32 keeper(void *arg)                 /* pilnuje, żeby nasza płaszczyzn
                 for (int i = 0; i < 8; i++) if (((d ^ mydppr) >> (i * 4)) & 0xf) mask |= 0xfu << (i * 4);
                 navdppr = (navdppr & ~mask) | (d & mask);
                 mydppr = with_me(navdppr); R(DPPR) = mydppr; fix_dppr++;
+                if (!(navdppr & 0x8)) {          /* nawigacja przełączyła się na obraz kamery */
+                    g_camdu = 1; g_ncamdu++; g_camhid = 1; g_hidewhy = 0x68000000; g_want = 0;
+                    g_visible = 0; plane_hide(); g_nhide++;
+                }
             }
             if (R(DPTSR) & (1u << (MYPL - 1))) { sample(0x11004, R(DPTSR)); R(DPTSR) &= ~(1u << (MYPL - 1)); }
             u32 c = fix_reg;
@@ -554,6 +624,14 @@ static u32 keeper(void *arg)                 /* pilnuje, żeby nasza płaszczyzn
 /* ---------------- przycisk ---------------- */
 static void hook_evh(u32 ctx, u32 id)
 {
+    u32 tnow = CE0(GetTickCount);
+    static u32 lid, lt;
+    if ((g_visible || tnow - g_tshow < 3000) && (id != lid || tnow - lt > 2000)) {   /* bez powtórzeń tego samego */
+        u32 w = g_evw; g_evl[w % NEVL][0] = tnow; g_evl[w % NEVL][1] = id; g_evw = w + 1; lid = id; lt = tnow;
+    }
+    /* zaraz po pokazaniu (1,5 s) inne zdarzenia nie chowają ekranu: jedno naciśnięcie / start nawigacji
+     * potrafi wysłać kilka zdarzeń, a ekran znikał od razu i trzeba było naciskać kilka razy */
+    u32 swiezy = g_visible && tnow - g_tshow < 1500;
     if (EV_CAMON && id == EV_CAMON) {             /* wsteczny: obraz z kamery ma pierwszeństwo */
         g_cam = 1; g_ncam++;
         if (g_want) { g_want = 0; g_camhid = 1; }
@@ -564,11 +642,11 @@ static void hook_evh(u32 ctx, u32 id)
         if (g_ev) CE(EventModify, g_ev, 3);
     }
     for (int i = 0; i < 3; i++)
-        if (EV_INNE[i] && id == EV_INNE[i] && id != EV_RANGE) { g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); } }
+        if (EV_INNE[i] && id == EV_INNE[i] && id != EV_RANGE && !swiezy) { g_camhid = 0; if (g_want) { g_want = 0; g_hidewhy = id; g_nhw++; if (g_ev) CE(EventModify, g_ev, 3); } }
     if (g_tryb && id == EV_RANGE) {}                /* z autostartu: przycisk przełącza przez drugą kopię (WBBAT_PRZELACZ) */
     else if (EV_HWK0 && id >= EV_HWK0 && id <= EV_HWK1 && id != EV_RANGE
-        && id != EV_HWK0 + 4 && id != EV_HWK0 + 5 && id != EV_HWK0 + 6) {      /* COMMON_OPERATION, DAY_NIGHT, ENTER */
-        g_camhid = 0; if (g_want) { g_want = 0; if (g_ev) CE(EventModify, g_ev, 3); }
+        && id != EV_HWK0 + 4 && id != EV_HWK0 + 5 && id != EV_HWK0 + 6 && !swiezy) {      /* COMMON_OPERATION, DAY_NIGHT, ENTER */
+        g_camhid = 0; if (g_want) { g_want = 0; g_hidewhy = id; g_nhw++; if (g_ev) CE(EventModify, g_ev, 3); }
     }
     if (EV_RANGE && id == EV_RANGE && !g_tryb) {
         u32 t = CE0(GetTickCount);
@@ -753,7 +831,8 @@ static u32 worker(void *arg)
             u32 a = g_tab + 1 * STRIDE;          /* rekord 0x260 */
             if (rd32(a) == 0x260 && rd32(a + 4)) {
                 const unsigned char *d = (const unsigned char *)(0xa0000000u | (a + 8));
-                int u = (((d[2] << 8) | d[3]) >> 4) - P_ZERO;
+                int raw = ((d[2] << 8) | d[3]) >> 4, u = raw - P_ZERO;
+                if (raw == 0 || raw >= 0xff0 || u < -500 || u > 700) u = 0;   /* pusta / nieważna ramka (0xfff0) */
                 g_pkw10 = u * P_MW_PER_UNIT / 100;
                 u32 dt = p_last_t ? now - p_last_t : 0; if (dt > 500) dt = 0;
                 int e = u * P_MW_PER_UNIT * (int)dt;           /* W*ms, |e| < 50 mln */
@@ -789,7 +868,14 @@ static u32 worker(void *arg)
                 if (s != g_strona) { g_strona = s; redraw = 1; }
             }
         }
-        if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) { if (g_cam) g_camhid ^= 1; else if (g_ready) g_want ^= 1; }
+        if (g_przel && !CE(WaitForSingleObject, g_przel, 0)) {
+            if (g_cam || g_camdu) g_camhid ^= 1; else if (g_ready) g_want ^= 1;
+            n = scpy(b, "przycisk -> "); n += scpy(b + n, g_cam || g_camdu ? "kamera, zapamietane" : g_want ? "pokaz" : "schowaj"); line(b, n);
+        }
+        { static u32 ncd, nhw; static u32 evr;
+          if (g_ncamdu != ncd) { ncd = g_ncamdu; n = scpy(b, g_camdu ? "kamera (DPPR) - ekran czeka" : "kamera (DPPR) zgasla"); line(b, n); }
+          if (g_nhw != nhw) { nhw = g_nhw; n = scpy(b, "schowany przez zdarzenie 0x"); n += whex(b + n, g_hidewhy, 3); line(b, n); }
+          while (evr != g_evw) { u32 i = evr % NEVL; n = scpy(b, "zdarzenie 0x"); n += whex(b + n, g_evl[i][1], 3); n += scpy(b + n, " t="); n += wdec(b + n, g_evl[i][0]); line(b, n); evr++; } }
         if (g_nshow != nshow) { nshow = g_nshow; n = scpy(b, "show P"); b[n++] = '0' + MYPL; n += scpy(b + n, " DPPR="); n += whex(b + n, mydppr, 8); n += scpy(b + n, " nav="); n += whex(b + n, navdppr, 8); line(b, n); }
         if (g_ncam != ncam) { ncam = g_ncam; n = scpy(b, g_cam ? "camera on" : "camera off"); n += scpy(b + n, g_camhid ? " (ekran ukryty)" : ""); line(b, n); }
         if (g_nhide != nhide) { nhide = g_nhide; n = scpy(b, "hide DPPR="); n += whex(b + n, navdppr, 8); line(b, n); }

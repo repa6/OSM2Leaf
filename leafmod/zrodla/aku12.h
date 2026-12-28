@@ -3,7 +3,8 @@
  * (narzedzia/aku12_test.c). Używa jej leafspy.c (ekran "12 V", log, sygnał dla wb_alerty).
  *
  * Źródła (szyna AV-CAN radia, tabela ostatnich ramek VcanLIB):
- *   0x625 (BCM/USM) bajt 2 = napięcie 12 V w krokach 1/16 V. Opis szyny Leafa zna tylko bajt 1
+ *   0x625 (BCM/USM) bajt 2 = napięcie 12 V w krokach 1/16 V, ważne gdy bit 4 bajtu 3 (inaczej 0xFF:
+ *     brak odczytu - wywołujący podaje wtedy -1). Opis szyny Leafa zna tylko bajt 1
  *     (światła); bajt 2 rozpoznany z zachowania 25.12.2026: 11,6-11,7 V przed READY, 14,3-14,75 V
  *     zaraz po READY (DC-DC ładuje), po ~9 min spadek do 12,9 V (podtrzymanie). Do potwierdzenia
  *     multimetrem - stąd skala w konfiguracji (wb12v.cfg: skala=).
@@ -26,6 +27,11 @@ static const aku_cfg AKU_DOMYSLNE = { 1150, 1100, 1320, 40000, 1250, 1520, 100 }
 enum { AKU_BRAK = 0, AKU_BEZ, AKU_LADUJE, AKU_PODTRZ, AKU_NISKO, AKU_WYSOKO };
 /* alarmy (bity): każdy najwyżej raz na uruchomienie radia */
 enum { AL_START_UWAGA = 1, AL_START_ALARM = 2, AL_NIE_LADUJE = 4, AL_NISKO = 8, AL_WYSOKO = 16 };
+/* AL_START_ALARM także bez READY: napięcie bez ładowania poniżej start_alarm przez 30 s (zapłon bez READY
+ * rozładowuje 12 V - 27.12.2026: 11,5 -> 10,4 V w 9,5 min). Ładowanie = napięcie od 13,5 V, także przy
+ * zgaszonym READY (ładowanie z wtyczki: DC-DC pracuje, READY nie). */
+#define AKU_LAD 1350                   /* cV: od tego DC-DC ładuje */
+#define AKU_BEZ_LAD 1300               /* cV: poniżej - akumulator sam (do napięcia przed READY) */
 
 #define AKU_NW 120                     /* punkty wykresu */
 typedef struct {
@@ -37,7 +43,7 @@ typedef struct {
     int v_start;                       /* najniższe przed pierwszym READY (0: nieznane) */
     int v_szczyt;                      /* najwyższe w READY */
     int t_podtrz;                      /* s od READY do przejścia w podtrzymanie (0: jeszcze nie) */
-    unsigned t_ready, t_last, t_nisko, t_wysoko, t0;
+    unsigned t_ready, t_last, t_nisko, t_wysoko, t0, t_lad, t_rozl;
     int stan;
     int alarmy, nowe;                  /* nowe: alarmy z tego kroku (do pokazania) */
     int al_kod, al_v;                  /* ostatni alarm: kod (bit) i napięcie */
@@ -70,9 +76,14 @@ static void aku_krok(aku_t *a, unsigned now, int raw, int rdy)
     if (a->ready && a->faza != 1) { a->faza = 1; a->t_ready = now; if (!a->v_szczyt) a->v_szczyt = v; }
     else if (!a->ready && a->faza == 1) a->faza = 2;
     unsigned tr = now - a->t_ready;
-    if (a->faza == 0) {
+    if (v >= AKU_LAD) a->t_lad = now ? now : 1;
+    if (a->faza == 0 && v < AKU_BEZ_LAD) {
         if (!a->v_start || v < a->v_start) a->v_start = v;
     }
+    if (a->faza != 1 && v < a->c.start_alarm) {          /* rozładowuje się bez READY */
+        if (!a->t_rozl) a->t_rozl = now ? now : 1;
+        else if (now - a->t_rozl >= 30000 && !(a->alarmy & AL_START_ALARM)) aku_alarm(a, AL_START_ALARM);
+    } else a->t_rozl = 0;
     if (a->faza == 1) {
         if (v > a->v_szczyt) a->v_szczyt = v;
         /* napięcie na starcie oceniane przy READY (później już się nie zmienia) */
@@ -90,9 +101,9 @@ static void aku_krok(aku_t *a, unsigned now, int raw, int rdy)
     else a->t_wysoko = 0;
     /* stan */
     if (v > a->c.wysokie) a->stan = AKU_WYSOKO;
-    else if (a->faza != 1) a->stan = AKU_BEZ;
+    else if (v >= AKU_LAD) a->stan = AKU_LADUJE;
+    else if (a->faza != 1) a->stan = (v >= 1270 && a->t_lad && now - a->t_lad < 600000) ? AKU_PODTRZ : AKU_BEZ;
     else if (tr >= 60000 && v < a->c.niskie) a->stan = AKU_NISKO;
-    else if (v >= 1350) a->stan = AKU_LADUJE;
     else if (v >= 1270) a->stan = AKU_PODTRZ;
     else a->stan = tr < (unsigned)a->c.czas_ladowania ? AKU_BEZ : AKU_NISKO;
     /* wykres */
