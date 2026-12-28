@@ -46,6 +46,7 @@ try:
 except Exception:                      # bez tzdata: stałe +1 h
     PL = dt.timezone(dt.timedelta(hours=1))
 
+MOC_MIN, MOC_MAX = 80, 110       # kW: odzysk / napęd, z zapasem (ZE0: ok. 30 / 80 kW)
 RE_REC = re.compile(rb'(\d+) ([0-9a-f]{3}) ([01]) ([0-9a-f]{16})')
 RE_HDR = re.compile(rb'=== WB leafspy start (\d+)-(\d+)-(\d+) (\d+):(\d+)')
 
@@ -112,7 +113,12 @@ def wczytaj_fast(p, skala):
                 ses.append(cur)
             pt = t
             b, c = a.to_bytes(4, 'little'), k.to_bytes(4, 'little')
-            kw = ((((b[2] << 8) | b[3]) >> 4) - 400) * skala if a else 0.0
+            raw = ((b[2] << 8) | b[3]) >> 4
+            if not a or raw == 0 or raw >= 0xff0:   # brak ramki (same zera) albo znacznik nieważnej (0xfff0)
+                continue
+            kw = (raw - 400) * skala
+            if not -MOC_MIN <= kw <= MOC_MAX:        # poza zakresem napędu Leafa: śmieć
+                continue
             kl = ((c[3] >> 1) & 0x3f) * 0.25 if k else 0.0
             cur.append((t / 1000, kw, kl, g))
     return ses
@@ -279,18 +285,28 @@ def wykres(serie, t_max, h=150, w=760, y_min=None, y_max=None, jedn=''):
 
 
 CSS = """body{font:14px/1.45 system-ui,sans-serif;margin:24px auto;max-width:1100px;color:#222;background:#fafafa}
-h1{font-size:22px}h2{font-size:17px;margin-top:34px;border-top:1px solid #ccc;padding-top:14px}
+h1{font-size:22px}a{color:#1f6fb2}h2{font-size:17px;margin-top:34px;border-top:1px solid #ccc;padding-top:14px}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:4px 7px;border-bottom:1px solid #e3e3e3;text-align:right}
 th{background:#eee;position:sticky;top:0}td.t,th.t{text-align:left}tr.jazda td{background:#fff}tr.postój td{color:#888}
 .w{background:#fff;border:1px solid #ddd;margin:6px 0}.g{stroke:#e6e6e6}.l{font:11px system-ui;fill:#666}
 .k{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:8px 0}
-.k div{background:#fff;border:1px solid #ddd;padding:6px 9px}.k b{display:block;font-size:18px}.u{color:#a35a00}
+.k div{background:#fff;border:1px solid #ddd;padding:6px 9px}.k b{display:block;font-size:18px}td.u{color:#a35a00!important;font-weight:600}
 .m{color:#666;font-size:12px}"""
 
 
+def strona(tytul, tresc):
+    return ('<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s</body></html>'
+            % (html.escape(tytul), CSS, tresc))
+
+
+def nazwa_strony(n, r):
+    return '%02d-%s.html' % (n, 'jazda' if r['rodzaj'] == 'jazda' else 'ladowanie')
+
+
 def raport(wyn, zrodlo, wh_gid, skala):
+    """-> {plik: html}: raport.html z listą, osobna strona na każdą jazdę i każde ładowanie"""
     jazdy = [r for r in wyn if r['rodzaj'] == 'jazda']
-    o = ['<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Przejazdy Leaf</title><style>%s</style></head><body>' % CSS]
+    o = []
     o.append('<h1>Przejazdy Leaf</h1><p class="m">Źródło: %s · %d uruchomień radia, %d jazd · %s Wh/GID, %s kW/jedn. mocy napędu</p>'
              % (html.escape(zrodlo), len(wyn), len(jazdy), f(wh_gid, 0), f(skala, 3)))
     if jazdy:
@@ -308,7 +324,7 @@ def raport(wyn, zrodlo, wh_gid, skala):
     for n, r in enumerate(wyn, 1):
         o.append('<tr class="%s"><td class="t">%s</td><td class="t">%s</td><td class="t">%s</td><td>%s</td><td>%s</td><td>%s</td>'
                  '<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td></tr>'
-                 % (r['rodzaj'], ('<a href="#j%d">%d</a>' % (n, n)) if r['rodzaj'] != 'postój' else n, kiedy(r['czas']), r['rodzaj'],
+                 % (r['rodzaj'], ('<a href="%s">%d</a>' % (nazwa_strony(n, r), n)) if r['rodzaj'] != 'postój' else n, kiedy(r['czas']), r['rodzaj'],
                     f(r['min']), f(r['km']) if r['rodzaj'] == 'jazda' else '–',
                     ('%s / %s' % (f(r['vsr'], 0), f(r['vmax'], 0))) if r['rodzaj'] == 'jazda' else '–',
                     '%s→%s' % (r['gid0'], r['gid1']) if r['gid0'] is not None else '–',
@@ -319,11 +335,18 @@ def raport(wyn, zrodlo, wh_gid, skala):
     o.append('</table><p class="m">Energia z baterii = ΔGID × %s Wh. Napęd/odzysk z ramki 0x260, „ogrzewanie i reszta” = z baterii − napęd netto '
              '(ogrzewanie, klimatyzacja, światła, 12 V; dokładność ±1 GID = ±%s kWh). 12 V przed READY: najniższe napięcie bez ładowania '
              'przed READY (pomarańczowe poniżej 11,5 V; brak, gdy radio wstało już w READY).</p>' % (f(wh_gid, 0), f(wh_gid / 1000, 2)))
-    for n, r in enumerate(wyn, 1):
-        if r['rodzaj'] == 'postój':
-            continue
+    strony = {'raport.html': strona('Przejazdy Leaf', ''.join(o))}
+    szcz = [(n, r) for n, r in enumerate(wyn, 1) if r['rodzaj'] != 'postój']
+    for k, (n, r) in enumerate(szcz):
+        o = []
+        nav = ['<a href="raport.html">↑ lista</a>']
+        if k:
+            nav.insert(0, '<a href="%s">← %d</a>' % (nazwa_strony(*szcz[k - 1]), szcz[k - 1][0]))
+        if k + 1 < len(szcz):
+            nav.append('<a href="%s">%d →</a>' % (nazwa_strony(*szcz[k + 1]), szcz[k + 1][0]))
+        o.append('<p class="m">%s</p>' % ' · '.join(nav))
         tm = r['min'] * 60
-        o.append('<h2 id="j%d">%d. %s · %s · %s min</h2>' % (n, n, r['rodzaj'], kiedy(r['czas']), f(r['min'])))
+        o.append('<h1>%d. %s · %s · %s min</h1>' % (n, r['rodzaj'], kiedy(r['czas']), f(r['min'])))
         if r['rodzaj'] == 'ładowanie':
             o.append('<div class="k"><div>naładowano<b>%s kWh</b></div><div>GID<b>%s → %s</b></div><div>średnia moc<b>%s kW</b></div>'
                      '<div>12 V najniżej bez ładowania<b>%s V</b></div></div>' % (f(-r['kwh'], 2), r['gid0'], r['gid1'], f(r['lad_kw'], 1),
@@ -341,7 +364,7 @@ def raport(wyn, zrodlo, wh_gid, skala):
         if r['_v']:
             o.append(wykres([('prędkość', '#555', r['_v'], True)], tm, y_min=0, jedn='km/h'))
         if s.fast:
-            krok = max(1, len(s.fast) // 3000)
+            krok = max(1, len(s.fast) // 700)            # średnie z kilku sekund: czytelny przebieg
             sr = []
             for i in range(0, len(s.fast), krok):
                 part = s.fast[i:i + krok]
@@ -352,8 +375,8 @@ def raport(wyn, zrodlo, wh_gid, skala):
             o.append(wykres([('GID', '#2e7d32', r['_g'], True)], tm, jedn='GID'))
         if r['_u']:
             o.append(wykres([('12 V', '#555', r['_u'], True)], tm, y_min=10, y_max=15, jedn='V'))
-    o.append('</body></html>')
-    return '\n'.join(o)
+        strony[nazwa_strony(n, r)] = strona('%d. %s %s' % (n, r['rodzaj'], kiedy(r['czas'])), ''.join(o))
+    return strony
 
 
 POLA = ['kiedy', 'rodzaj', 'lad_kw', 'min', 'ready_min', 'jazda_min', 'km', 'odo0', 'odo1', 'vsr', 'vmax', 'gid0', 'gid1', 'kwh', 'wh_km',
@@ -394,8 +417,12 @@ def main(argv=None):
         r['_s'] = s
         wyn.append(r)
     os.makedirs(a.wynik, exist_ok=True)
-    with open(os.path.join(a.wynik, 'raport.html'), 'w', encoding='utf-8') as fo:
-        fo.write(raport(wyn, a.zrodlo, a.wh_gid, a.skala_mocy))
+    for x in os.listdir(a.wynik):                      # stare strony jazd z poprzedniego raportu
+        if re.fullmatch(r'\d\d-(jazda|ladowanie)\.html', x):
+            os.remove(os.path.join(a.wynik, x))
+    for nazwa, tresc in raport(wyn, a.zrodlo, a.wh_gid, a.skala_mocy).items():
+        with open(os.path.join(a.wynik, nazwa), 'w', encoding='utf-8') as fo:
+            fo.write(tresc)
     with open(os.path.join(a.wynik, 'przejazdy.csv'), 'w', newline='', encoding='utf-8') as fo:
         w = csv.writer(fo, delimiter=';')
         w.writerow(POLA)

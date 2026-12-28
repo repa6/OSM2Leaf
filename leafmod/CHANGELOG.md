@@ -3,7 +3,7 @@
 ## 0.6.20 (2026-12-28)
 
 **PL**
-- `leafmod przejazdy`: raport przejazdów z logów ekranu baterii (`narzedzia/przejazdy.py`): dystans, energia z GID, napęd i odzysk z `0x260`, ogrzewanie i reszta, 12 V, ładowania; HTML z wykresami i CSV. Opis: `docs/pl/przejazdy.md`.
+- `leafmod przejazdy`: raport przejazdów z logów ekranu baterii (`narzedzia/przejazdy.py`), lista uruchomień i osobna strona na każdą jazdę i ładowanie, bez śmieci z pustych/nieważnych ramek: dystans, energia z GID, napęd i odzysk z `0x260`, ogrzewanie i reszta, 12 V, ładowania; HTML z wykresami i CSV. Opis: `docs/pl/przejazdy.md`.
 
 **EN**
 - `leafmod przejazdy`: trip report from the battery screen logs (HTML with charts, CSV).
