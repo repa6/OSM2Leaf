@@ -5,13 +5,16 @@
   * EIPA (UDT): rejestr ustawowy. Lista wszystkich baz ładowania jest w stronie głównej mapy
     eipa.udt.gov.pl, szczegóły bazy (nazwa, operator, adres, złącza z mocą) z /ajax/pool_html/<id>,
     pamiętane w katalogu danych i odświeżane co 30 dni.
+  * OpenStreetMap (poza Polską): amenity=charging_station z tego samego wyciągu Geofabrik, z którego
+    kreator robi mapę (polecenie „osm”). Bez cen i bez stanu na żywo; złącza i moc z tagów socket:*.
   * Elocity: stacje na systemie Elocity (Lidl, Noxo, Interparking, Budimex…), których część nie ma w EIPA.
     Te same zapytania co mapa portalu zaplac.elo.city; klucz API jest wbudowany w stronę portalu
     i pobierany z niej przy każdym uruchomieniu (nigdzie go nie zapisujemy).
 
 Polecenia:
   ladowarki.py pobierz [--katalog DIR]          pobiera dane do DIR (domyślnie ~/leaf/ladowarki)
-  ladowarki.py zbuduj -o WBLAD.BIN [--zlacza chademo,ccs,ac] [--katalog DIR]
+  ladowarki.py osm KRAJ.osm.pbf -o STACJE.json   stacje z wyciągu OSM (potrzebny pyosmium, np. venv osm2clarion)
+  ladowarki.py zbuduj -o WBLAD.BIN [--zlacza chademo,ccs,ac] [--katalog DIR] [--osm STACJE.json ...]
   ladowarki.py pokaz WBLAD.BIN LAT LON          najbliższe stacje z pliku (sprawdzenie na PC)
   ladowarki.py test -o WBLAD.BIN                mały katalog testowy (okolice Krakowa)
 
@@ -24,7 +27,7 @@ Format WBLAD.BIN (little-endian):
                  u32 id bazy EIPA (0 = stacja tylko z Elocity; do stanu na żywo)
   napisy:        UTF-8 "nazwa\\0operator\\0adres\\0" (tylko ASCII i polskie litery, jak czcionka ekranu)
 Złącza: 1 CHAdeMO, 2 CCS, 4 AC gniazdo Type 2, 8 AC z kablem Type 2, 16 AC Type 1.
-Źródło: 1 EIPA, 2 Elocity, 3 obie.  Flagi: 1 terminal płatniczy.
+Źródło (bity): 1 EIPA, 2 Elocity, 4 OpenStreetMap.  Flagi: 1 terminal płatniczy.
 """
 import argparse
 import datetime
@@ -60,6 +63,10 @@ def _get(url, hdr=None, timeout=60):
         return f.read()
 
 
+ZAMIANY = {"ß": "ss", "ẞ": "SS", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "œ": "oe", "Œ": "OE",
+           "đ": "d", "Đ": "D", "þ": "th", "Þ": "Th", "ð": "d", "Ð": "D", "ı": "i", "ħ": "h"}   # bez rozkładu NFKD
+
+
 def czysc(s):
     """Napis do czcionki ekranu: ASCII + polskie litery, reszta bez znaków diakrytycznych."""
     s = re.sub(r"\s+", " ", (s or "").replace("\u00a0", " ")).strip()
@@ -73,6 +80,8 @@ def czysc(s):
             out.append('"')
         elif ch in "’‘`´":
             out.append("'")
+        elif ch in ZAMIANY:
+            out.append(ZAMIANY[ch])
         else:
             d = unicodedata.normalize("NFKD", ch)
             d = "".join(c for c in d if 32 <= ord(c) < 127)
@@ -408,6 +417,109 @@ def pobierz(katalog, log=print):
         f.write(datetime.date.today().isoformat() + "\n")
 
 
+# ------------------------------------------------------------------ OpenStreetMap
+
+OSM_GNIAZDA = {"chademo": K_CHADEMO, "type2_combo": K_CCS, "type1_combo": K_CCS,
+               "type2": K_AC_GN, "type2_cable": K_AC_T2, "type1": K_AC_T1}
+
+
+def _moc_kw(v):
+    """'50 kW', '22kW', '7400 W', '50;22 kW', '3.7' -> największa moc w kW (0 = brak)"""
+    best = 0.0
+    for cz in re.split(r"[;/]", v or ""):
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(kw|w|kva)?", cz.strip(), re.I)
+        if not m:
+            continue
+        x = float(m.group(1).replace(",", "."))
+        jedn = (m.group(2) or "").lower()
+        if jedn == "w" or (not jedn and x > 1000):
+            x /= 1000
+        best = max(best, x)
+    return best
+
+
+def _liczba(v):
+    m = re.match(r"\s*(\d+)", v or "")
+    return int(m.group(1)) if m else 0
+
+
+def stacja_osm(t, lat, lon):
+    """Tagi OSM amenity=charging_station -> stacja (None: prywatna, rowerowa, nieczynna)."""
+    if t.get("amenity") != "charging_station":
+        return None
+    if t.get("access") in ("private", "no", "customers") or t.get("motorcar") == "no":
+        return None
+    if t.get("disused") == "yes" or t.get("operational_status") in ("closed", "out_of_order"):
+        return None
+    maska, ile = 0, 0
+    kw = {"cha": 0, "ccs": 0, "ac": 0}
+    for g, bit in OSM_GNIAZDA.items():
+        v = t.get("socket:" + g)
+        if v is None or v in ("no", "0"):
+            continue
+        maska |= bit
+        ile += _liczba(v) or 1
+        r = "cha" if bit == K_CHADEMO else "ccs" if bit == K_CCS else "ac"
+        kw[r] = max(kw[r], _moc_kw(t.get("socket:%s:output" % g)))
+    rodzaje = [r for r, b in (("cha", K_CHADEMO), ("ccs", K_CCS), ("ac", K_AC_GN | K_AC_T2 | K_AC_T1)) if maska & b]
+    ogolna = _moc_kw(t.get("charging_station:output") or t.get("maxpower") or "")
+    if len(rodzaje) == 1 and not kw[rodzaje[0]] and ogolna:
+        kw[rodzaje[0]] = ogolna
+    if not maska and (t.get("bicycle") == "yes" or t.get("scooter") == "yes") and t.get("motorcar") != "yes":
+        return None
+    kw["cha"] = min(kw["cha"], 62.5)
+    kw["ac"] = min(kw["ac"], 43)
+    ulica = t.get("addr:street") or t.get("addr:place") or ""
+    if ulica and t.get("addr:housenumber"):
+        ulica += " " + t["addr:housenumber"]
+    adres = ", ".join(x for x in (ulica, t.get("addr:city") or "") if x)
+    karta = any(t.get(k) == "yes" for k in ("payment:credit_cards", "payment:debit_cards", "payment:contactless",
+                                              "payment:visa", "payment:mastercard"))
+    nazwa = t.get("name") or ""
+    oper = t.get("operator") or t.get("network") or t.get("brand") or ""
+    if nazwa.lower() == oper.lower():
+        nazwa = ""
+    return {"lat": round(lat, 7), "lon": round(lon, 7), "nazwa": czysc(nazwa), "operator": czysc(oper),
+            "adres": czysc(adres), "zlacza": maska, "kw": kw, "punkty": _liczba(t.get("capacity")) or ile,
+            "zrodlo": 4, "flagi": 1 if karta else 0, "ceny": {"ac": None, "dc": None}, "eipa": 0}
+
+
+def wyciag_osm(pbf, wyj, log=print):
+    """Stacje ładowania z wyciągu OSM (węzły i obrysy) -> JSON z listą stacji."""
+    import osmium
+    import osmium.filter
+    out, pominiete = [], 0
+
+    class H(osmium.SimpleHandler):
+        def node(self, n):
+            nonlocal pominiete
+            if n.location.valid():
+                s = stacja_osm({x.k: x.v for x in n.tags}, n.location.lat, n.location.lon)
+                if s:
+                    out.append(s)
+                else:
+                    pominiete += 1
+
+        def way(self, w):
+            nonlocal pominiete
+            pkt = [(n.lat, n.lon) for n in w.nodes if n.location.valid()]
+            if not pkt:
+                return
+            s = stacja_osm({x.k: x.v for x in w.tags}, sum(p[0] for p in pkt) / len(pkt), sum(p[1] for p in pkt) / len(pkt))
+            if s:
+                out.append(s)
+            else:
+                pominiete += 1
+
+    t = time.time()
+    H().apply_file(pbf, locations=True, filters=[osmium.filter.TagFilter(("amenity", "charging_station"))])
+    _zapisz_json(out, wyj)
+    log(f"OSM: {len(out)} stacji ładowania z {os.path.basename(pbf)}, pominięte (prywatne, rowerowe, nieczynne) "
+        f"{pominiete}, z CHAdeMO {sum(1 for s in out if s['zlacza'] & K_CHADEMO)}, bez opisu złączy "
+        f"{sum(1 for s in out if not s['zlacza'])} ({time.time() - t:.0f} s)")
+    return len(out)
+
+
 # ------------------------------------------------------------------ łączenie i zapis
 
 def odl_m(a, b):
@@ -438,7 +550,7 @@ def polacz(eipa, elo, prog_m=60):
             dodane += 1
         else:
             w = wynik[best]
-            w["zrodlo"] |= 2
+            w["zrodlo"] |= s["zrodlo"]
             w["flagi"] |= s["flagi"]
             w["zlacza"] |= s["zlacza"]
             for k in ("cha", "ccs", "ac"):
@@ -534,19 +646,26 @@ def czytaj_bin(sciezka):
     return {"filtr": filtr, "data": data.rstrip(b"\0").decode(), "eipa": ne, "elocity": nl}, out
 
 
-def zbuduj(katalog, wyj, zlacza=None, log=print):
+def zbuduj(katalog, wyj, zlacza=None, log=print, osm=None):
     pule = _pamiec(os.path.join(katalog, "eipa_pule.json"))
-    if not pule:
-        raise SystemExit(f"brak danych EIPA w {katalog}: najpierw 'ladowarki.py pobierz'")
-    sz = _pamiec(os.path.join(katalog, "eipa_szczegoly.json"))
-    eipa = [stacja_eipa(p, (sz.get(str(p["id"])) or {}).get("d")) for p in pule]
-    eipa = [s for s in eipa if s["zlacza"]]
-    log(f"EIPA: {len(eipa)} stacji ze złączami ({sum(1 for p in pule if str(p['id']) in sz)} ze szczegółami)")
-    elo = []
-    for v in _pamiec(os.path.join(katalog, "elocity_lokalizacje.json")).values():
-        elo += stacje_elocity(v["d"])
-    stacje, dodane = polacz(eipa, elo)
-    log(f"Elocity: {len(elo)} stacji, {dodane} spoza EIPA")
+    if not pule and not osm:
+        raise SystemExit(f"brak danych EIPA w {katalog}: najpierw 'ladowarki.py pobierz' (albo --osm)")
+    stacje = []
+    if pule:
+        sz = _pamiec(os.path.join(katalog, "eipa_szczegoly.json"))
+        eipa = [stacja_eipa(p, (sz.get(str(p["id"])) or {}).get("d")) for p in pule]
+        eipa = [s for s in eipa if s["zlacza"]]
+        log(f"EIPA: {len(eipa)} stacji ze złączami ({sum(1 for p in pule if str(p['id']) in sz)} ze szczegółami)")
+        elo = []
+        for v in _pamiec(os.path.join(katalog, "elocity_lokalizacje.json")).values():
+            elo += stacje_elocity(v["d"])
+        stacje, dodane = polacz(eipa, elo)
+        log(f"Elocity: {len(elo)} stacji, {dodane} spoza EIPA")
+    for plik in osm or []:
+        with open(plik) as f:
+            o = json.load(f)
+        stacje, dodane = polacz(stacje, o)
+        log(f"OSM {os.path.basename(plik)}: {len(o)} stacji, {dodane} nowych")
     stacje, scalone = scal_bliskie(stacje)
     log(f"scalone stacje w tym samym miejscu: {scalone}")
     filtr = 0
@@ -588,6 +707,10 @@ def main():
     a.add_argument("-o", required=True)
     a.add_argument("--katalog", default=DOM)
     a.add_argument("--zlacza", default="", help="chademo, ccs, ac (gniazdo Type 2), ac_t1 (kabel Type 1), ac_t2_kabel; domyślnie wszystkie")
+    a.add_argument("--osm", action="append", default=[], help="stacje z 'ladowarki.py osm' (można kilka razy)")
+    a = sub.add_parser("osm", help="stacje ładowania z wyciągu OSM (.osm.pbf) do pliku JSON")
+    a.add_argument("pbf")
+    a.add_argument("-o", required=True)
     a = sub.add_parser("pokaz")
     a.add_argument("plik")
     a.add_argument("lat", type=float)
@@ -601,7 +724,9 @@ def main():
     if a.cmd == "pobierz":
         pobierz(a.katalog)
     elif a.cmd == "zbuduj":
-        zbuduj(a.katalog, a.o, [z for z in a.zlacza.split(",") if z])
+        zbuduj(a.katalog, a.o, [z for z in a.zlacza.split(",") if z], osm=a.osm)
+    elif a.cmd == "osm":
+        wyciag_osm(a.pbf, a.o)
     elif a.cmd == "pokaz":
         hdr, st = czytaj_bin(a.plik)
         print(f"{len(st)} stacji, dane z {hdr['data']}, filtr {hdr['filtr']}")

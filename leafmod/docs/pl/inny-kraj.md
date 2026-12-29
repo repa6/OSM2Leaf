@@ -12,7 +12,7 @@ mówi, co dostaniesz od razu, co trzeba ustawić samemu i czego (jeszcze) nie ma
 | Ikony sieci na mapie (Orlen, Biedronka…) | częściowo: zestaw ikon jest polski, sieci międzynarodowe (BP, Shell, Lidl, IKEA, McDonald's, Burger King, Kaufland) działają wszędzie |
 | Ekran baterii, 12 V, przejazdy, DOOM, przyciski | ✓ bez zmian (dane z auta) |
 | Home Assistant: alerty, logi, kanały, pogoda | ✓ (Open-Meteo i radar RainViewer są globalne) |
-| Ładowarki w pobliżu | ✗ na razie tylko polskie źródła (EIPA, Elocity) - zobacz niżej |
+| Ładowarki w pobliżu | ✓ z OpenStreetMap Twojego kraju (bez cen i stanu na żywo) - zobacz niżej |
 | Fotoradary z listy CANARD | ✗ tylko Polska; fotoradary z OSM działają wszędzie |
 | Polskie menu i lektor | to opcja: polski zastępuje włoski, inne fabryczne języki zostają |
 
@@ -76,21 +76,41 @@ wymaga obrazka 30×30 i wpisu w obu plikach - opis formatu jest w `chain-badges/
 
 ## 3. Ładowarki
 
-Ekran **Ładowarki w pobliżu** (i kanał OCW „ladowarki” w HA) korzysta dziś z dwóch polskich źródeł:
+Ekran **Ładowarki w pobliżu** bierze katalog stacji z kraju zestawu map:
 
-- **EIPA**: ustawowy rejestr stacji w Polsce (złącza, moc, ceny, stan na żywo),
-- **Elocity**: polski system płatności (Lidl, Noxo, Interparking…).
+- **Polska**: EIPA (ustawowy rejestr: złącza, moc, ceny, stan na żywo) i Elocity (Lidl, Noxo,
+  Interparking…), jak dotąd.
+- **Inny kraj**: stacje z **OpenStreetMap** (`amenity=charging_station`) z tego samego wyciągu Geofabrik, z
+  którego powstaje mapa. Nie trzeba klucza ani dodatkowego serwisu, a katalog odświeża się razem z danymi
+  mapy.
 
-Poza Polską katalog będzie więc pusty. Format katalogu na karcie (`WBLAD.BIN`) nie zależy od kraju: rekord to
-położenie, złącza z mocą, ceny i opis, więc wystarczy inne źródło danych. Kandydaci:
+Wystarczy w kreatorze zbudować mapę swojego kraju i włączyć ładowarki (łatka „Ładowarki w pobliżu zamiast
+fabrycznego wyszukiwania” albo przycisk na kierownicy). Z OSM brane są:
 
-| Źródło | Zasięg | Uwagi |
-|---|---|---|
-| **OpenStreetMap** (`amenity=charging_station`, `socket:chademo`, `socket:type2_combo`…) | cała Europa, z tego samego wyciągu co mapa | bez kluczy i bez sieci przy budowie; jakość zależy od kraju, cen i stanu na żywo brak |
-| **Open Charge Map** | cały świat | darmowy klucz API, dobre pokrycie, licencja CC BY-SA |
-| rejestry krajowe (np. Ladesäulenregister w Niemczech, NDW w Holandii) | jeden kraj | zwykle CSV/JSON do pobrania, czasem ze stanem na żywo |
+| Tag OSM | Na ekranie |
+|---|---|
+| `socket:chademo`, `socket:type2_combo` / `type1_combo`, `socket:type2`, `socket:type2_cable`, `socket:type1` | złącza (CHAdeMO, CCS, AC) |
+| `socket:*:output`, a gdy jest jeden rodzaj złącza także `charging_station:output` | moc w kW |
+| `capacity` (albo liczba gniazd) | liczba punktów |
+| `name`, `operator` / `network` / `brand`, `addr:*` | nazwa, operator, adres |
+| `payment:credit_cards`, `payment:contactless`… | znaczek płatności kartą |
 
-Stan „na żywo” na ekranie (wolne/zajęte, aktualne ceny) jest dziś tylko z EIPA. Dla innych źródeł ekran
-pokaże dane z katalogu.
+Pomijane są stacje prywatne (`access=private`), rowerowe i oznaczone jako nieczynne. Stacja bez tagów
+`socket:*` zostaje w katalogu, ale bez złączy, więc filtr złączy (np. tylko CHAdeMO) ją ukrywa.
 
-Jeśli chcesz pomóc z ładowarkami w swoim kraju, zgłoś issue z nazwą źródła, które dobrze działa u Ciebie.
+Czego z OSM nie ma: **cen** i **stanu na żywo** (wolne/zajęte). Jakość zależy od tego, jak dobrze stacje są
+opisane w Twoim kraju; brakujące złącze najlepiej dopisać w OSM - trafi na kartę przy następnej budowie.
+
+Na PC możesz sprawdzić, co wyjdzie, zanim nagrasz kartę:
+
+```bash
+cd ~/leaf/osm2clarion   # środowisko z pyosmium
+uv run python ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py osm ~/leaf/leafmod-dane/osm/germany-latest.osm.pbf -o /tmp/osm.json
+python3 ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py zbuduj -o /tmp/WBLAD.BIN --katalog /tmp/pusty --osm /tmp/osm.json
+python3 ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py pokaz /tmp/WBLAD.BIN 48.137 11.575
+```
+
+Kanał OCW „ladowarki” w Home Assistant (lista z cenami i stanem) zostaje polski, bo żyje ze stanu na żywo.
+Lepsze źródło dla Twojego kraju (Open Charge Map, rejestr krajowy jak Ladesäulenregister czy NDW) można
+dołożyć obok OSM - format katalogu na karcie od kraju nie zależy. Zgłoś issue, jeśli znasz takie, które u
+Ciebie działa.

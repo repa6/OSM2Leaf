@@ -12,7 +12,7 @@ what you get straight away, what you set up yourself and what is not there (yet)
 | Chain icons on the map (Orlen, Biedronka…) | partly: the icon set is Polish; international chains (BP, Shell, Lidl, IKEA, McDonald's, Burger King, Kaufland) work everywhere |
 | Battery screen, 12 V, trips, DOOM, buttons | ✓ unchanged (data from the car) |
 | Home Assistant: alerts, logs, channels, weather | ✓ (Open-Meteo and the RainViewer radar are global) |
-| Nearby chargers | ✗ Polish sources only for now (EIPA, Elocity), see below |
+| Nearby chargers | ✓ from your country's OpenStreetMap (no prices or live status), see below |
 | Speed cameras from the CANARD list | ✗ Poland only; cameras from OSM work everywhere |
 | Polish menu and voice | optional: Polish replaces Italian, the other factory languages stay |
 
@@ -76,20 +76,40 @@ needs a 30×30 picture and an entry in both files; see `chain-badges/README.md`.
 
 ## 3. Chargers
 
-The **Nearby chargers** screen (and the "ladowarki" OCW channel in HA) uses two Polish sources today:
-**EIPA**, the statutory register of Polish stations (connectors, power, prices, live status), and
-**Elocity**, a Polish payment network. Outside Poland the catalogue is empty.
+The **Nearby chargers** screen takes its station catalog from the map set's country:
 
-The card format (`WBLAD.BIN`) does not depend on the country: a record is a position, connectors with power,
-prices and a description, so only the data source has to change. Candidates:
+- **Poland**: EIPA (the statutory register: connectors, power, prices, live status) and Elocity (Lidl, Noxo,
+  Interparking…), as before.
+- **Any other country**: stations from **OpenStreetMap** (`amenity=charging_station`) in the same Geofabrik
+  extract the map is built from. No API key or extra service, and the catalog refreshes with the map data.
 
-| Source | Coverage | Notes |
-|---|---|---|
-| **OpenStreetMap** (`amenity=charging_station`, `socket:chademo`, `socket:type2_combo`…) | all of Europe, from the map's own extract | no keys, no network while building; quality varies by country, no prices or live status |
-| **Open Charge Map** | worldwide | free API key, good coverage, CC BY-SA |
-| national registers (Germany's Ladesäulenregister, NDW in the Netherlands…) | one country | usually CSV/JSON downloads, sometimes with live status |
+Build a map of your country in the wizard and turn chargers on (the wizard patch "Ładowarki w pobliżu zamiast
+fabrycznego wyszukiwania", nearby chargers instead of the factory search, or a steering-wheel button). From OSM it takes:
 
-Live status on the screen (free/busy, current prices) comes only from EIPA today; with other sources the
-screen shows the catalogue data.
+| OSM tag | On screen |
+|---|---|
+| `socket:chademo`, `socket:type2_combo` / `type1_combo`, `socket:type2`, `socket:type2_cable`, `socket:type1` | connectors (CHAdeMO, CCS, AC) |
+| `socket:*:output`, plus `charging_station:output` when there is one connector type | power in kW |
+| `capacity` (or the socket count) | number of points |
+| `name`, `operator` / `network` / `brand`, `addr:*` | name, operator, address |
+| `payment:credit_cards`, `payment:contactless`… | card payment badge |
 
-If you want to help with chargers for your country, open an issue naming a source that works well there.
+Private (`access=private`), bicycle-only and disused stations are skipped. A station with no `socket:*` tags
+stays in the catalog without connectors, so a connector filter (say CHAdeMO only) hides it.
+
+What OSM does not have: **prices** and **live status** (free/occupied). Quality depends on how well stations
+are mapped in your country; if a connector is missing, add it in OSM and it reaches the card on the next build.
+
+To check the result on your PC before writing a card:
+
+```bash
+cd ~/leaf/osm2clarion   # environment with pyosmium
+uv run python ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py osm ~/leaf/leafmod-dane/osm/germany-latest.osm.pbf -o /tmp/osm.json
+python3 ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py zbuduj -o /tmp/WBLAD.BIN --katalog /tmp/empty --osm /tmp/osm.json
+python3 ~/leaf/OSM2Leaf/leafmod/narzedzia/ladowarki.py pokaz /tmp/WBLAD.BIN 48.137 11.575
+```
+
+The "ladowarki" OCW channel in Home Assistant (a list with prices and status) stays Polish, since it depends
+on live status. A better source for your country (Open Charge Map, a national register such as
+Ladesäulenregister or NDW) can be added next to OSM; the card catalog format does not depend on the country.
+Open an issue if you know one that works well where you live.

@@ -27,8 +27,9 @@
 > </tr>
 > <tr>
 > <td><img src="leafmod/docs/img/auto/ladowarka-lotnisko.jpg" alt="Nearby charger: Kraków Airport, CHAdeMO 50 kW, live availability and prices"><br>
-> <b>Nearby chargers, live.</b> A charger catalogue on the card (Elocity + EIPA, the Polish public register)
-> with connectors, power and prices, plus live availability fetched through the TCU modem.</td>
+> <b>Nearby chargers, live.</b> A charger catalogue on the card with connectors and power: in Poland from EIPA
+> (the public register) and Elocity, with prices and live availability through the TCU modem; elsewhere in
+> Europe from OpenStreetMap.</td>
 > <td><img src="leafmod/docs/img/auto/logi-wysylka.jpg" alt="Send logs to HA: upload progress bar"><br>
 > <b>Home Assistant integration.</b> Alerts from HA on the car's screen, 12 V data, OpenCARWINGS channels
 > (home energy, gate, preheat, weather, chargers) and the card's logs uploaded over the modem.</td>
@@ -82,7 +83,7 @@
 >   [installation guide](leafmod/docs/en/installation.md).
 > - **Home Assistant:** the **Leafmod** integration (`custom_components/leafmod`, installable as a HACS custom
 >   repository). See [Home Assistant: the Leafmod integration](leafmod/docs/en/home-assistant.md).
-> - **Not in Poland?** Maps and POI work for any European country; see
+> - **Not in Poland?** Maps, POI and chargers work for any European country; see
 >   [Not in Poland? Maps, POI and chargers for your country](leafmod/docs/en/other-country.md).
 > - **Docs:** [user guide](leafmod/README.en.md#documentation) and
 >   [developer notes](leafmod/docs/dev/en/architecture.md).
@@ -91,10 +92,36 @@
 > patterns, and the wizard works on a copy of your own card. Photos: a real ZE0 in Poland; screenshots:
 > the emulator and a test Home Assistant.
 >
+> ### What's next
+>
+> - **Bluetooth OBD experiments**: more live battery data on the screen than the unit's own bus provides.
+> - **DOOM from the steering wheel**, Tesla style. Flying is not planned.
+> - **Cheap Bluetooth ambient lighting** driven by the unit.
+> - **Live traffic through a "fake TMC"**: current traffic data fed to the navigation's factory TMC layer.
+> - **A few amateur radio surprises.**
+>
+> ### Join in
+>
+> This started as one car in Poland and it doesn't have to stay that way. Try it on your Leaf, port the patches
+> to another firmware version, add a charger source or a map profile for your country, translate the screens,
+> or just tell us what works in your car (with the firmware version). Issues and pull requests are welcome
+> here, and opening an issue is also the easiest way to get in touch.
+>
+> ### Thanks
+>
 > leafmod is built entirely on the work of **Marek Hobler ([neutrinus](https://github.com/neutrinus))**:
 > this repository, osm2clarion and leaf-hu-emulator. Thank you, Marek: without your research none of it
-> would exist. Fork maintained by [wbielak-stack](https://github.com/wbielak-stack). The original README
-> follows unchanged.
+> would exist.
+>
+> leafmod is not a competitor to **[OpenCARWINGS](https://github.com/developerfromjokela/opencarwings)** by
+> developerfromjokela but a complement to it. OCW brought the car's connected services back, and leafmod builds
+> on it: the Home Assistant channels are OCW custom channels, and the TCU modem leafmod borrows is the one that
+> normally talks to OCW. Use both.
+>
+> Also thanks to albertbm (the original osm2clarion), LeafSDTools, OpenStreetMap contributors and Geofabrik,
+> Piper, doomgeneric and id Software; the full list is in the [leafmod README](leafmod/README.en.md#thanks).
+>
+> Fork maintained by [wbielak-stack](https://github.com/wbielak-stack). The original README follows unchanged.
 
 Tools and guides for the navigation unit of the **Nissan Leaf**, a Clarion
 head unit running Windows CE. The three features below are written for the

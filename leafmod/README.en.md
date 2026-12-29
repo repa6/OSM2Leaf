@@ -34,6 +34,23 @@ Screenshots are from the [leaf-hu-emulator](https://github.com/neutrinus/leaf-hu
 emulator does not draw the map, hence the black background under the alert); the battery screen
 shows a few test CAN frames fed to the emulator.*
 
+## What's next
+
+- **Bluetooth OBD**: experiments with a Bluetooth OBD adapter, to show more live battery data than the unit's
+  own bus provides.
+- **DOOM from the steering wheel**, Tesla style. Flying is not planned.
+- **Cheap Bluetooth ambient lighting** driven by the unit.
+- **Live traffic through a "fake TMC"**: current traffic data fed to the navigation's factory TMC layer.
+- **A few amateur radio surprises.**
+
+## Want to help?
+
+Have a ZE0 (or an AZE0), another firmware version, another country or an idea? Try leafmod on your car,
+translate the screens, add a charger source for your country, port the patches to another version. Every
+report from a car (works / doesn't, with the firmware version) helps. Issues and pull requests are welcome at
+[wbielak-stack/OSM2Leaf](https://github.com/wbielak-stack/OSM2Leaf), which is also the easiest way to get in
+touch.
+
 ## Thanks
 
 leafmod would not exist without the work of **Marek Hobler ([neutrinus](https://github.com/neutrinus))**:
@@ -43,6 +60,11 @@ images, skins, the card lock and dozens of tools leafmod uses at every step), th
 **[leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator)** head unit emulator where every patch
 is tested before it goes into a car. This repository is a fork of OSM2Leaf, made at the author's
 suggestion and with his blessing. Thank you!
+
+leafmod is not a competitor to **[OpenCARWINGS](https://github.com/developerfromjokela/opencarwings)**
+(developerfromjokela) but a complement to it. OCW brought the car's connected services back (remote climate,
+charging, TCU data), and leafmod builds on it: the Home Assistant channels are OCW custom channels, and the TCU
+modem leafmod borrows is the one that normally talks to OCW. They work best together.
 
 Further, in the order leafmod uses them:
 - [albertbm/osm2clarion](https://github.com/albertbm/osm2clarion): the original Clarion map generator,

@@ -1,5 +1,25 @@
 # Historia zmian / Changelog
 
+## 0.7.2 (2026-12-29)
+
+**PL**
+- **Ładowarki poza Polską**: gdy zestaw map jest z innego kraju, katalog `WBLAD.BIN` powstaje ze stacji
+  OpenStreetMap (`amenity=charging_station`) z tego samego wyciągu Geofabrik co mapa: złącza i moc z tagów
+  `socket:*`, operator, adres, płatność kartą; bez cen i stanu na żywo. Nowe polecenie `ladowarki.py osm`
+  i opcja `zbuduj --osm`. Katalog polski bez zmian (bajt w bajt).
+- Nazwy na ekranie ładowarek: ß, æ, ø, œ, đ, þ zamieniane na litery łacińskie zamiast znikać.
+- Dokumentacja: „Nie mieszkam w Polsce” (mapy, POI i ładowarki w innym kraju), w README plany, zaproszenie do
+  współpracy i podziękowania (w tym OpenCARWINGS).
+
+**EN**
+- **Chargers outside Poland**: when the map set is for another country, `WBLAD.BIN` is built from OpenStreetMap
+  stations (`amenity=charging_station`) in the map's own Geofabrik extract: connectors and power from `socket:*`,
+  operator, address, card payment; no prices or live status. New `ladowarki.py osm` command and `zbuduj --osm`.
+  The Polish catalog is unchanged (byte for byte).
+- Charger names: ß, æ, ø, œ, đ, þ are transliterated instead of dropped.
+- Docs: "Not in Poland?" (maps, POI and chargers for another country); README plans, invitation to contribute
+  and thanks (including OpenCARWINGS).
+
 ## 0.7.1 (2026-12-29)
 
 **PL**

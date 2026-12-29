@@ -643,7 +643,7 @@ def _przyciski(img, plan, log, Z):
         _doom(img, log)
     lad = [v for v in przyc.values() if v.get('akcja') == 'ladowarki']
     if lad and not (plan.get('latki') or {}).get('ladowarki_menu'):      # przy menu katalog robi autostart
-        _ladowarki(img, log, lad[0].get('zlacza') or [])
+        _ladowarki(img, log, lad[0].get('zlacza') or [], plan)
     if any(a == 'asystent' for a, _ in sloty.values()):
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], log=log, opis='łatka BT_MGR: AT+BVRA=1 (asystent)')
         K.py(K.narzedzie('bt_bvra.py'), img, '--adresy', Z['adresy_json'], '--check', log=log, opis='kontrola łatki BT_MGR')
@@ -791,9 +791,36 @@ def _poi_nazwy(img, log):
           opis='indeks plików karty')
 
 
-def _ladowarki(img, log, zlacza):
-    """\\SystemSD\\WBLAD.BIN: katalog stacji (EIPA + Elocity) dla ekranu ładowarek. Dane pobierane raz dziennie
-    do leafmod-dane/ladowarki; bez internetu zostaje ostatni pobrany katalog."""
+def _kraj_planu(plan):
+    z = K.wczytaj_json(mapy.plik(plan['zestaw'])) if (plan or {}).get('zestaw') else None
+    return mapy.kraj_z(z or {})
+
+
+def _ladowarki_osm(log, kraj):
+    """Stacje z wyciągu OSM kraju mapy (ten sam plik .osm.pbf co mapa) -> leafmod-dane/ladowarki-XX/osm.json.
+    Liczone od nowa tylko, gdy wyciąg jest nowszy niż poprzedni wynik."""
+    pbf = mapy.pbf(kraj)
+    if not os.path.exists(pbf):
+        pbf = mapy.pobierz_osm(pytaj=False, kraj=kraj)
+    kat = os.path.join(K.DANE, 'ladowarki-%s' % kraj['iso2'])
+    os.makedirs(kat, exist_ok=True)
+    js = os.path.join(kat, 'osm.json')
+    if not os.path.exists(js) or os.path.getmtime(js) < os.path.getmtime(pbf):
+        K.run(['uv', 'run', 'python', K.narzedzie('ladowarki.py'), 'osm', pbf, '-o', js], log=log,
+              cwd=K.ustawienia()['osm2clarion'], opis='stacje ładowania z OSM (%s)' % kraj['nazwa'], zywo=True)
+        with open(os.path.join(kat, 'pobrano.txt'), 'w') as f:    # data katalogu = data wyciągu OSM
+            f.write(time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(pbf))) + '\n')
+    return kat, js
+
+
+def _ladowarki(img, log, zlacza, plan=None):
+    """\\SystemSD\\WBLAD.BIN: katalog stacji dla ekranu ładowarek. Polska: EIPA + Elocity, pobierane raz dziennie
+    do leafmod-dane/ladowarki (bez internetu zostaje ostatni pobrany katalog). Inny kraj mapy: stacje
+    z OpenStreetMap z wyciągu tego kraju (bez cen i stanu na żywo)."""
+    kraj = _kraj_planu(plan)
+    if kraj['iso2'] != 'PL':
+        _ladowarki_kraj(img, log, zlacza, kraj)
+        return
     kat = os.path.join(K.DANE, 'ladowarki')
     try:
         swieze = time.time() - os.path.getmtime(os.path.join(kat, 'pobrano.txt')) < 86400
@@ -810,10 +837,7 @@ def _ladowarki(img, log, zlacza):
     os.makedirs(os.path.dirname(plik), exist_ok=True)
     K.py(K.narzedzie('ladowarki.py'), 'zbuduj', '-o', plik, '--katalog', kat, '--zlacza', ','.join(zlacza),
          log=log, opis='katalog stacji na kartę', zywo=True)
-    off = S.partycja_fat(img)
-    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
-    im = '%s@@%d' % (img, off)
-    K.run(['mcopy', '-o', '-i', im, plik, '::WBLAD.BIN'], log=log, env=env, opis='WBLAD.BIN (katalog ładowarek)')
+    im, env = _wblad_na_karte(img, log, plik)
     # klucz API portalu Elocity (jest w stronie zaplac.elo.city): radio pyta Elocity o stan na żywo
     kl = os.path.join(K.KARTY, 'tmp', 'WBLAD.KEY')
     kod, _ = K.py(K.narzedzie('ladowarki.py'), 'klucz', '-o', kl, log=log, check=False, opis='klucz Elocity (stan na żywo)')
@@ -822,9 +846,31 @@ def _ladowarki(img, log, zlacza):
     else:
         K.run(['mcopy', '-o', '-i', im, kl, '::WBLAD.KEY'], log=log, env=env, opis='WBLAD.KEY')
         os.remove(kl)
+    _kontrola_wblad(im, env, log)
+
+
+def _wblad_na_karte(img, log, plik):
+    off = S.partycja_fat(img)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    im = '%s@@%d' % (img, off)
+    K.run(['mcopy', '-o', '-i', im, plik, '::WBLAD.BIN'], log=log, env=env, opis='WBLAD.BIN (katalog ładowarek)')
+    return im, env
+
+
+def _kontrola_wblad(im, env, log):
     _, out = K.run(['mdir', '-b', '-i', im, '::'], log=log, env=env, opis='kontrola katalogu ładowarek')
     if 'wblad.bin' not in '\n'.join(out or []).lower():
         raise SystemExit('ładowarki: WBLAD.BIN nie trafił na kartę (zobacz log)')
+
+
+def _ladowarki_kraj(img, log, zlacza, kraj):
+    kat, js = _ladowarki_osm(log, kraj)
+    plik = os.path.join(K.KARTY, 'tmp', 'WBLAD.BIN')
+    os.makedirs(os.path.dirname(plik), exist_ok=True)
+    K.py(K.narzedzie('ladowarki.py'), 'zbuduj', '-o', plik, '--katalog', kat, '--osm', js, '--zlacza', ','.join(zlacza),
+         log=log, opis='katalog stacji na kartę (OpenStreetMap)', zywo=True)
+    im, env = _wblad_na_karte(img, log, plik)
+    _kontrola_wblad(im, env, log)
 
 
 def _wbveup(img, log):
@@ -903,7 +949,7 @@ def _autostart(img, log, Z, alerty, zegar, plan=None):
             f.write(','.join('0x%x' % x for x in p) + '\r\n')
         put += ['WBLAD.DLL=%s' % K.zasob('dll', 'wb_ladowarki.dll'), 'WBLAD.TXT=%s' % txt]
         co.append('ładowarki w menu')
-        _ladowarki(img, log, lt.get('ladowarki_zlacza') or [])
+        _ladowarki(img, log, lt.get('ladowarki_zlacza') or [], plan)
     if lt.get('logi_menu'):
         # ekran "Wyślij logi do HA" w pamięci od startu: przechwytuje Informacje > (LeafMod) > Pogoda.
         # Ten sam host i klucz co alerty (wba.cfg); bez alertów wba.cfg trafia na kartę tylko dla logów.

@@ -32,6 +32,22 @@ fabrycznego to włożenie oryginalnej karty. Kreator pracuje na kopii, a kopia o
 [leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator) (emulator nie rysuje mapy, stąd
 czarne tło pod alertem); ekran baterii pokazuje kilka ramek CAN podanych emulatorowi testowo.*
 
+## Co dalej
+
+- **Bluetooth OBD**: eksperymenty z adapterem OBD przez Bluetooth, żeby mieć na ekranie więcej danych o baterii na
+  żywo, niż daje magistrala radia.
+- **DOOM sterowany z kierownicy**, jak w Tesli. Latania nie planujemy.
+- **Tanie oświetlenie ambient na Bluetooth** sterowane z radia.
+- **Ruch na żywo przez „fałszywy TMC”**: aktualne dane o ruchu podane fabrycznej warstwie TMC nawigacji.
+- **Kilka krótkofalarskich niespodzianek.**
+
+## Chcesz pomóc?
+
+Masz ZE0 (albo AZE0), inną wersję oprogramowania, inny kraj albo pomysł? Sprawdź leafmod u siebie, przetłumacz
+ekrany, dopisz źródło ładowarek dla swojego kraju, przenieś łatki na inną wersję. Każde zgłoszenie z auta
+(działa / nie działa, z wersją oprogramowania) jest cenne. Zgłoszenia (issues) i pull requesty w
+[wbielak-stack/OSM2Leaf](https://github.com/wbielak-stack/OSM2Leaf) - tam też najprościej o kontakt.
+
 ## Podziękowania
 
 leafmod nie powstałby bez pracy **Marka Hoblera ([neutrinus](https://github.com/neutrinus))**: projekt
@@ -40,6 +56,11 @@ karty i dziesiątki narzędzi, z których leafmod korzysta na każdym kroku), fo
 **[osm2clarion](https://github.com/neutrinus/osm2clarion)**, który buduje mapy, i emulator radia
 **[leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator)**, na którym sprawdzana jest każda łatka, zanim trafi do auta. To repozytorium jest
 forkiem OSM2Leaf za zgodą i namową autora. Dziękuję!
+
+leafmod nie jest konkurencją dla **[OpenCARWINGS](https://github.com/developerfromjokela/opencarwings)**
+(developerfromjokela), tylko jego uzupełnieniem. OCW przywrócił usługi połączone auta (zdalna klimatyzacja,
+ładowanie, dane z TCU), a leafmod z niego korzysta: kanały w Home Assistancie to kanały własne OCW, a modem TCU,
+który leafmod pożycza, na co dzień rozmawia właśnie z OCW. Najlepiej działają razem.
 
 Dalej, w kolejności, w jakiej leafmod z nich korzysta:
 - [albertbm/osm2clarion](https://github.com/albertbm/osm2clarion): oryginalny generator map Clarion,
