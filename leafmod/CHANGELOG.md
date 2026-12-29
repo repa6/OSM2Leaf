@@ -1,5 +1,13 @@
 # Historia zmian / Changelog
 
+## 0.7.1 (2026-12-29)
+
+**PL**
+- Ekran „Wyślij logi do HA”: po udanej wysyłce pokazuje „Wysłano … (N min temu)”, a to, co przybyło od tego czasu (logi bieżącej jazdy rosną cały czas), szarym jako „pójdzie z następną wysyłką”, z przyciskiem „Wyślij nowe”. Wcześniej lista nigdy się nie zerowała.
+
+**EN**
+- "Send logs to HA" screen: after a successful upload it shows the result and lists bytes written since then (the current drive keeps logging) greyed out as "goes with the next upload", with a "Send new" button.
+
 ## 0.7.0 (2026-12-28)
 
 **PL**

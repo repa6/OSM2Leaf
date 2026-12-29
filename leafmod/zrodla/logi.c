@@ -441,6 +441,9 @@ static s32 kawalek(const char *nazwa, u32 gen, u32 o, int n)
 /* ---------------- wysyłka (osobny wątek) ---------------- */
 static volatile u32 g_wyslane, g_razem, g_t0, g_tk, g_bajtow_sieci;
 static volatile int g_biezacy = -1;
+/* ostatnia udana wysyłka w tym uruchomieniu radia: logi (WBFAST.TXT co 100 ms, WB_CAN.TXT, nasz WBLOGI.LOG) rosną
+ * dalej, więc po wysyłce zawsze "coś jest" - ekran pokazuje wtedy sukces, a przyrost jako zapis bieżącej jazdy */
+static volatile u32 g_ok_t, g_ok_bajtow;
 static char g_blad[64];
 static void blad(const char *s) { int n = 0; while (s[n] && n < 63) { g_blad[n] = s[n]; n++; } g_blad[n] = 0; logs(s); }
 static u32 g_ev;
@@ -522,6 +525,7 @@ koniec:
     n = scpy(b, ok ? "=== koniec, wyslane " : g_przerwij ? "=== przerwane, wyslane " : "=== blad, wyslane "); n += wdec(b + n, g_wyslane);
     n += scpy(b + n, " B, siec "); n += wdec(b + n, g_bajtow_sieci); n += scpy(b + n, " B, s "); n += wdec(b + n, (g_tk - g_t0) / 1000); line(b, n); lflush();
     lista(); wczytaj_stan(); policz();
+    if (ok) { g_ok_t = g_tk; g_ok_bajtow = g_wyslane; }
     g_faza = ok ? 3 : g_przerwij ? 5 : 4;
     if (g_ev) CE(EventModify, g_ev, 3);
     return 0;
@@ -614,25 +618,41 @@ static void render(void)
     n = scpy(b, "HA: "); n += scpy(b + n, cfg_host); if (cfg_port != 80) { b[n++] = ':'; n += wdec(b + n, cfg_port); } b[n] = 0;
     text(&f15, 18, 62, b, C_GREY);
     if (f == 0 || f >= 3) {
-        if (f == 3) { n = scpy(b, "Wysłano "); n += rozmiar_txt(b + n, g_wyslane); n += scpy(b + n, " w "); n += czas_txt(b + n, (g_tk - g_t0) / 1000); b[n] = 0; text(&f26m, 18, 92, b, C_GREEN); }
-        else if (f == 4) { text(&f26m, 18, 92, g_blad, C_AMBER); }
-        else if (f == 5) { n = scpy(b, "Przerwane, wysłano "); n += rozmiar_txt(b + n, g_wyslane); b[n] = 0; text(&f26m, 18, 92, b, C_AMBER); }
-        int y = f ? 140 : 92;
-        if (g_suma) { n = scpy(b, "Do wysłania: "); n += rozmiar_txt(b + n, g_suma); n += scpy(b + n, " w "); n += wdec(b + n, g_nplikow);
-            n += scpy(b + n, g_nplikow == 1 ? " pliku" : " plikach"); b[n] = 0; text(f ? &f20m : &f26m, 18, y, b, C_TEXT); }
-        else text(f ? &f20m : &f26m, 18, y, "Wszystko jest już w HA", C_GREEN);
-        y += f ? 36 : 46;
+        int y = 92;
+        const int po_ok = g_ok_t && (f == 0 || f == 3);
+        if (po_ok) {                                   /* była udana wysyłka: sukces + to, co przybyło od tego czasu */
+            u32 min = (CE0(GetTickCount) - g_ok_t) / 60000;
+            n = scpy(b, "Wysłano "); n += rozmiar_txt(b + n, g_ok_bajtow);
+            if (f == 3) { n += scpy(b + n, " w "); n += czas_txt(b + n, (g_tk - g_t0) / 1000); }
+            else if (min < 1) n += scpy(b + n, " przed chwilą");
+            else { n += scpy(b + n, ", "); n += wdec(b + n, min); n += scpy(b + n, " min temu"); }
+            b[n] = 0; text(&f26m, 18, y, b, C_GREEN); y += 48;
+            if (g_suma) {
+                n = scpy(b, "Od tego czasu przybyło "); n += rozmiar_txt(b + n, g_suma);
+                n += scpy(b + n, " - zapis bieżącej jazdy,"); b[n] = 0; text(&f20m, 18, y, b, C_GREY); y += 30;
+                text(&f20m, 18, y, "pójdzie z następną wysyłką.", C_GREY); y += 46;
+            } else { text(&f20m, 18, y, "Wszystko jest w HA.", C_GREY); y += 46; }
+        } else {
+            if (f == 4) { text(&f26m, 18, y, g_blad, C_AMBER); y += 48; }
+            else if (f == 5) { n = scpy(b, "Przerwane, wysłano "); n += rozmiar_txt(b + n, g_wyslane); b[n] = 0; text(&f26m, 18, y, b, C_AMBER); y += 48; }
+            const font_t *fz = f ? &f20m : &f26m;
+            if (g_suma) { n = scpy(b, "Do wysłania: "); n += rozmiar_txt(b + n, g_suma); n += scpy(b + n, " w "); n += wdec(b + n, g_nplikow);
+                n += scpy(b + n, g_nplikow == 1 ? " pliku" : " plikach"); b[n] = 0; text(fz, 18, y, b, C_TEXT); }
+            else text(fz, 18, y, "Wszystko jest już w HA", C_GREEN);
+            y += f ? 36 : 46;
+        }
         int k = 0;
-        for (int i = 0; i < g_npl && k < 7; i++) {
+        for (int i = 0; i < g_npl && k < (po_ok ? 4 : 7); i++) {
             plik_t *p = &g_pl[i];
             if (!p->do_wyslania) continue;
-            text(&f20m, 36, y, p->nazwa, C_TEXT);
+            u16 c = po_ok ? C_GREY : C_TEXT;
+            text(&f20m, 36, y, p->nazwa, c);
             n = rozmiar_txt(b, p->do_wyslania); b[n] = 0;
-            text(&f20m, 420 - twidth(&f20m, b), y, b, C_TEXT);
-            if (p->wyslane) { n = scpy(b, "(w HA już "); n += rozmiar_txt(b + n, p->wyslane); b[n++] = ')'; b[n] = 0; text(&f15, 440, y + 4, b, C_GREY); }
+            text(&f20m, 420 - twidth(&f20m, b), y, b, c);
+            if (p->wyslane && !po_ok) { n = scpy(b, "(w HA już "); n += rozmiar_txt(b + n, p->wyslane); b[n++] = ')'; b[n] = 0; text(&f15, 440, y + 4, b, C_GREY); }
             y += 30; k++;
         }
-        if (g_suma) przycisk(W - 18 - 260, H - 18 - 64, 260, 64, f == 4 || f == 5 ? "Ponów" : "Wyślij", C_CYAN, S_WYSLIJ);
+        if (g_suma) przycisk(W - 18 - 260, H - 18 - 64, 260, 64, f == 4 || f == 5 ? "Ponów" : po_ok ? "Wyślij nowe" : "Wyślij", C_CYAN, S_WYSLIJ);
         if (f == 3) text(&f15, 18, H - 30, "HA przelicza raport przejazdów (panel Leafmod).", C_GREY);
         return;
     }
