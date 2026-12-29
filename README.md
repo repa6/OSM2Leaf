@@ -34,10 +34,10 @@
 > (home energy, gate, preheat, weather, chargers) and the card's logs uploaded over the modem.</td>
 > </tr>
 > <tr>
-> <td><img src="leafmod/docs/img/ha-panel-jazda.png" alt="Leafmod panel in Home Assistant: one trip with speed chart"><br>
+> <td><img src="leafmod/docs/img/auto/ha-panel-jazda.jpg" alt="Leafmod panel in Home Assistant: one trip with speed chart"><br>
 > <b>Trip and charging reports.</b> From the CAN logs: energy per trip, speed vs. consumption, heating share,
 > CHAdeMO power curves, all in a Home Assistant panel.</td>
-> <td><img src="leafmod/docs/img/auto/doom-gra.jpg" alt="DOOM running on the Leaf's navigation unit"><br>
+> <td><img src="leafmod/docs/img/auto/doom-menu.jpg" alt="DOOM running on the Leaf's navigation unit"><br>
 > <b>And it runs DOOM.</b> The final proof of full control over the unit: native SH-4 code, touch controls,
 > the unit's own display planes. (Parked only.)</td>
 > </tr>
@@ -51,6 +51,11 @@
 >
 > *The wizard in WSL: pick the maps, give the buttons new jobs, tick the patches, choose a skin. It checks the
 > card first and says what will work.*
+>
+> ![Screens from the emulator: menu in three skins, battery screen, 12 V screen, nearby chargers, Information > LeafMod, Send logs to HA, card unlock in Settings](leafmod/docs/img/mozaika-ekranow.png)
+>
+> *Screens straight from the emulator: the menu in the three skins, the battery and 12 V screens, nearby
+> chargers, Information > LeafMod, sending logs to HA and unlocking the card from Settings.*
 >
 > ### A base for deeper research
 >
