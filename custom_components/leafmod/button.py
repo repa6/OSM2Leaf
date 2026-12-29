@@ -7,6 +7,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.util import slugify
 
 from .const import DOMAIN
 
@@ -17,6 +18,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, add) -> None:
     b = [TestowyAlert(hub.alerty), Analizuj(hub.logi)]
     for e in b:
         e._attr_device_info = urz
+        e.entity_id = f"button.{slugify(e._attr_name)}"
     add(b)
 
 

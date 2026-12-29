@@ -7,6 +7,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.const import UnitOfEnergy, UnitOfInformation, UnitOfLength
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.util import slugify
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SYGNAL
@@ -21,6 +22,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, add) -> None:
            OstatniaWysylka(lg), LogiRozmiar(lg), JazdaKm(lg), JazdaKwh(lg), JazdaZuzycie(lg), LadowanieKwh(lg), Soh(lg)]
     for e in ent:
         e._attr_device_info = urz
+        e.entity_id = f"sensor.{slugify(e._attr_name)}"     # bez przedrostka nazwy urządzenia (jak w leaf_alerty)
     add(ent)
 
 
