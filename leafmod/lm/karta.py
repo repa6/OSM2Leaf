@@ -1174,13 +1174,7 @@ def zbuduj(plan):
         raise SystemExit('obraz ma złą wielkość albo uszkodzony MBR')
     if K.GADATLIWY:
         print(S.opis_karty(dst))
-    kw = K.ustawienia().get('kopia_windows')
-    if kw:
-        if os.path.isdir(kw) and K.wolne_gb(kw) > 8.5:
-            ui.naglowek('kopia dla Windows: %s' % kw)
-            K.kopia_rzadka(dst, os.path.join(kw, os.path.basename(dst)), 'kopia dla Windows')
-        else:
-            ui.uwaga('nie kopiuję do %s (brak katalogu albo < 8,5 GB wolnego)' % kw)
+    S.kopia_dla_windows(dst)
     plan['zbudowano'] = {'data': K.teraz(), 'obraz': dst, 'zrodlo': src}
     K.zapisz_json(plan_plik(plan['nazwa']), plan)
     ui.naglowek('GOTOWE: %s  (log: %s)' % (dst, log))

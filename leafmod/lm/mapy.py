@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -21,10 +22,7 @@ ISO_NUM = {'AL': 8, 'AD': 20, 'AT': 40, 'BY': 112, 'BE': 56, 'BA': 70, 'BG': 100
            'SK': 703, 'SI': 705, 'ES': 724, 'SE': 752, 'CH': 756, 'UA': 804, 'GB': 826, 'VA': 336}
 
 
-def _o2c():
-    t = os.path.join(K.ustawienia()['osm2clarion'], 'tools')
-    if t not in sys.path:
-        sys.path.insert(0, t)
+_o2c = K.o2c
 
 
 def kraje():
@@ -186,6 +184,26 @@ def komorka_box(n):
     return lon, lat, lon + 8, lat + 16 / 3
 
 
+def _kafelki_ze1(baza):
+    """kafelki MAPAL001 karty QY8: wolumen z mapą nie musi być pierwszą partycją, więc szukamy we wszystkich"""
+    _o2c()
+    import cardinfo
+    import cws_sys
+    with open(baza, 'rb') as f:
+        for lba in cws_sys.partitions(f):
+            try:
+                v = cws_sys.Volume(f, lba)
+            except (ValueError, struct.error):
+                continue
+            hit = None if v.exfat else cardinfo.find_dir(v, ['MAPAL001'])
+            if hit:
+                t = sorted(e[0].upper()[:-4] for e in v.entries(*hit)
+                           if not e[1] and re.fullmatch(r'B[0-9A-F]{2}R[0-9A-F]{3}R\.DAT', e[0].upper()))
+                if t:
+                    return t
+    raise SystemExit('nie znalazłem kafelków mapy (MAPAL001) na karcie %s' % baza)
+
+
 def kafelki_karty():
     """nazwy kafelków mapy na karcie bazowej (MAPAL001), z pamięci podręcznej"""
     p = os.path.join(K.DANE, 'kafelki.txt')
@@ -193,6 +211,11 @@ def kafelki_karty():
         return [l.strip() for l in open(p) if l.strip()]
     from . import srodowisko
     baza = srodowisko.baza_ok()
+    if K.ZE1:
+        t = _kafelki_ze1(baza)
+        with open(p, 'w') as f:
+            f.write('\n'.join(t) + '\n')
+        return t
     off = srodowisko.partycja_fat(baza)
     r = subprocess.run(['mdir', '-b', '-i', '%s@@%d' % (baza, off), '::MAPAL001'], capture_output=True, text=True,
                        env=dict(os.environ, MTOOLS_SKIP_CHECK='1'))
@@ -282,7 +305,7 @@ def nowy():
     s = K.slug(nazwa)
     if os.path.exists(plik(s)) and not ui.tak_nie('Zestaw "%s" już jest. Zastąpić?' % s, False):
         return None
-    kr = ui.menu('Kraj mapy:', [('PL', 'Polska (profil dopracowany: polskie litery, ikony, adresy)'),
+    kr = ui.menu('Kraj mapy:', [('PL', 'Polska' if K.ZE1 else 'Polska (profil dopracowany: polskie litery, ikony, adresy)'),
                                 ('inny', 'Inny kraj Europy (profil generowany - eksperymentalnie)')], 'PL')
     kraj = PL
     if kr == 'inny':
@@ -335,8 +358,9 @@ def nowy():
         if not z['komorki']:
             ui.info('Karta nie ma kafelków nad tym obszarem.')
             return None
-    tekst = ('Zestaw: %s (%s)\nObszar: %s\nRelacje OSM: %s\nKafelki karty: %s\n\n'
-             'Drogi, adresy, POI i tło wewnątrz obszaru będą z OSM. Uwaga: w tych kafelkach drogi '
+    co = 'Drogi i adresy' if K.ZE1 else 'Drogi, adresy, POI i tło'
+    tekst = ('Zestaw: %s (%s)\nObszar: %s\nRelacje OSM: %s\nKafelki karty: %s\n\n' + co +
+             ' wewnątrz obszaru będą z OSM. Uwaga: w tych kafelkach drogi '
              'POZA obszarem znikną (tak buduje osm2clarion), reszta Europy zostaje jak na karcie.\n\nZapisać?'
              % (nazwa, kraj['nazwa'], ', '.join(z['nazwy']), ', '.join(map(str, z['relacje'])), ', '.join(z['komorki'])))
     if not ui.tak_nie(tekst):
@@ -371,7 +395,7 @@ def _profil_inny(z):
 
 def _profil(z, ev=True):
     """profil osm2clarion: profiles/poland.toml z jednym obszarem tego zestawu (inne kraje: gen_profile)."""
-    if kraj_z(z)['iso2'] != 'PL':
+    if K.ZE1 or kraj_z(z)['iso2'] != 'PL':        # poland.toml jest dla kart QY7 (ZE0)
         return _profil_inny(z)
     src = os.path.join(K.ustawienia()['osm2clarion'], 'profiles', 'poland.toml')
     with open(src, encoding='utf-8') as f:
@@ -440,10 +464,15 @@ def zbuduj(z, aktualizuj=False):
         if kod and not ui.tak_nie('osm2clarion NIE został zaktualizowany (lokalne zmiany? git -C %s status).\n'
                                   'Budować na obecnej wersji %s?' % (repo, _git(repo)), False):
             return None
+    if K.ZE1:
+        srodowisko.karta_ze1(baza)
+        brak = sorted(set(z['komorki']) - set(kafelki_karty()))
+        if brak:
+            raise SystemExit('karta nie ma kafelków %s z zestawu "%s"' % (', '.join(brak), z['nazwa']))
     osm = pobierz_osm(pytaj=True, kraj=kraj_z(z))
     out = obraz(z)
     work = os.path.join(K.PRACA, z['slug'])
-    need = 30 if z['typ'] == 'kraj' else 22
+    need = (30 if z['typ'] == 'kraj' else 22) + (16 if K.ZE1 else 0)      # karta QY8 ma 16 GB, QY7 8 GB, a kopie są dwie
     if K.wolne_gb(K.LEAF) < need:
         if not ui.tak_nie('Na dysku WSL jest %.0f GB wolnego, budowa potrzebuje ok. %d GB. Próbować mimo to?'
                           % (K.wolne_gb(K.LEAF), need), False):
@@ -458,7 +487,7 @@ def zbuduj(z, aktualizuj=False):
     ui.naglowek('budowa mapy "%s" (może potrwać od kilkudziesięciu minut do kilku godzin)' % z['nazwa'])
     kroki = _kroki(prof, repo)
     kod, tail = K.run(cmd, log=log, cwd=repo, check=False, opis='budowa mapy', postep=_krok_postep(kroki))
-    if kod and _ostatni_krok(tail) == 'ev' and kraj_z(z)['iso2'] == 'PL':
+    if kod and not K.ZE1 and _ostatni_krok(tail) == 'ev' and kraj_z(z)['iso2'] == 'PL':
         prof2 = _profil(z, ev=False)
         drzewo = '[addr.tree]' in open(prof, encoding='utf-8').read()
         ui.uwaga('krok "ev" (stacje ładowania) się nie udał - znany problem kart .181 (COORD001). '
@@ -470,6 +499,9 @@ def zbuduj(z, aktualizuj=False):
                           postep=_krok_postep(kroki))
     if kod:
         krok = _ostatni_krok(tail)
+        if krok == 'check' and K.ZE1:
+            raise SystemExit('mapa zbudowana, ale końcowa kontrola (card_check) zgłosiła błędy - nie nagrywaj jej.\n'
+                             'Obraz: %s.partial\nLog: %s' % (out, log))
         if krok == 'check' and os.path.exists(out + '.partial'):
             if ui.tak_nie('Mapa zbudowana, ale końcowa kontrola (card_check) zgłosiła błędy.\n'
                           'Na kartach .181 zdarzają się fałszywe alarmy (road_continuity, drives), a karta działa.\n'
@@ -483,6 +515,8 @@ def zbuduj(z, aktualizuj=False):
                       'osm2clarion': _git(repo), 'obraz': out}
     K.zapisz_json(plik(z['slug']), z)
     ui.naglowek('mapa gotowa: %s' % out)
+    if K.ZE1:                               # na ZE1 obraz z mapą jest gotową kartą (bez kroku "Karta")
+        srodowisko.kopia_dla_windows(out)
     return out
 
 

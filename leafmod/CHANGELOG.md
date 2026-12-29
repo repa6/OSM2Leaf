@@ -1,5 +1,17 @@
 # Historia zmian / Changelog
 
+## Leaf ZE1 (branch ze1)
+
+**PL**
+- **Leaf ZE1 (Clarion QY8, G218)**: polecenie `leafmod-ze1` buduje karty z drogami i adresami z OSM na bazie
+  europejskiej karty ZE1. Osobny katalog `~/leaf-ze1`; karty innych aut są odrzucane. Bez łatek i programów z ZE0.
+  Niesprawdzone w aucie. Zobacz [Leaf ZE1](docs/pl/leaf-ze1.md).
+
+**EN**
+- **Leaf ZE1 (Clarion QY8, G218)**: `leafmod-ze1` builds cards with OSM roads and addresses from a European ZE1
+  card. Separate `~/leaf-ze1` directory; cards of other cars are refused. None of the ZE0 patches or programs.
+  Not tested in a car. See [Leaf ZE1](docs/en/leaf-ze1.md).
+
 ## 0.7.2 (2026-12-29)
 
 **PL**

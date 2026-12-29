@@ -15,6 +15,9 @@ Z kopii Twojej własnej karty mapy buduje nową kartę:
 **Pamięci wewnętrznej radia leafmod nie zmienia.** Wszystko jest na karcie, więc powrót do stanu
 fabrycznego to włożenie oryginalnej karty. Kreator pracuje na kopii, a kopia oryginału jest tylko czytana.
 
+**Leaf ZE1 (od 2018, radio Clarion QY8):** nowe mapy i adresy buduje `leafmod-ze1`; przyciski, ekrany i skórki
+są tylko dla ZE0. Zobacz [Leaf ZE1](docs/pl/leaf-ze1.md).
+
 ## Jak to wygląda
 
 ![Menu w trzech skórkach: polska (kolory fabryczne), oliwka, grafit](docs/img/skorki.png)

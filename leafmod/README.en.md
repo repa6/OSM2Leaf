@@ -16,6 +16,9 @@ running Windows CE. From a copy of your own map card it builds a new card with:
 back to factory state means putting the original card back. The wizard works on a copy and only ever
 reads the copy of your original card.
 
+**Leaf ZE1 (2018 and later, Clarion QY8 unit):** `leafmod-ze1` builds new maps and addresses; buttons, screens
+and skins are for the ZE0 only. See [Leaf ZE1](docs/en/leaf-ze1.md).
+
 ## What it looks like
 
 ![The menu in three skins: Polish (factory colours), olive, graphite](docs/img/skorki.png)

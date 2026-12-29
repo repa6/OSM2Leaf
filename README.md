@@ -83,6 +83,8 @@
 >   [installation guide](leafmod/docs/en/installation.md).
 > - **Home Assistant:** the **Leafmod** integration (`custom_components/leafmod`, installable as a HACS custom
 >   repository). See [Home Assistant: the Leafmod integration](leafmod/docs/en/home-assistant.md).
+> - **Leaf ZE1 (2018 and later)?** Maps and addresses only, not yet tested in a car; see
+>   [Leaf ZE1](leafmod/docs/en/leaf-ze1.md).
 > - **Not in Poland?** Maps, POI and chargers work for any European country; see
 >   [Not in Poland? Maps, POI and chargers for your country](leafmod/docs/en/other-country.md).
 > - **Docs:** [user guide](leafmod/README.en.md#documentation) and

@@ -10,7 +10,12 @@ import sys
 import time
 
 NARZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # katalog leafmod (z paczki)
-LEAF = os.path.expanduser(os.environ.get('LEAFMOD_HOME', '~/leaf'))     # katalog roboczy użytkownika
+AUTO = os.environ.get('LEAFMOD_AUTO', 'ZE0').upper()                    # ZE0 (Clarion QY7) albo ZE1 (Clarion QY8, G218)
+if AUTO not in ('ZE0', 'ZE1'):
+    raise SystemExit('LEAFMOD_AUTO=%s: znam tylko ZE0 i ZE1' % AUTO)
+ZE1 = AUTO == 'ZE1'
+# katalog roboczy użytkownika; ZE1 ma osobny, żeby obrazy, zestawy i repozytoria dwóch aut się nie mieszały
+LEAF = os.path.expanduser(os.environ.get('LEAFMOD_HOME') or ('~/leaf-ze1' if ZE1 else '~/leaf'))
 DANE = os.path.join(LEAF, 'leafmod-dane')                               # zestawy, plany, ustawienia
 PLIK = os.path.join(DANE, 'ustawienia.json')
 ZESTAWY = os.path.join(DANE, 'zestawy')
@@ -24,7 +29,7 @@ DOMYSLNE = {
     'baza': '',                                   # czysty obraz oryginalnej karty (bez nagłówka ImageUSB)
     'osm2clarion': os.path.join(LEAF, 'osm2clarion'),
     'osm2leaf': os.path.join(LEAF, 'OSM2Leaf'),
-    'kopia_windows': '/mnt/d/Leaf/MapBackup',    # gdzie kopiować gotowe obrazy (pusty = nie kopiuj)
+    'kopia_windows': '/mnt/d/Leaf/MapBackup' + ('-ZE1' if ZE1 else ''),    # gdzie kopiować gotowe obrazy (pusty = nie kopiuj)
     'osm_url': 'https://download.geofabrik.de/europe/poland-latest.osm.pbf',
     'osm_max_dni': 14,
 }
@@ -146,6 +151,15 @@ def run(cmd, log=None, cwd=None, check=True, env=None, opis=None, zywo=False, po
     if check and p.returncode:
         raise SystemExit('nie udało się: %s (log: %s)' % (opis, log))
     return p.returncode, tail
+
+
+def o2c():
+    """tools/ z osm2clarion na ścieżce importu"""
+    t = os.path.join(ustawienia()['osm2clarion'], 'tools')
+    if not os.path.isdir(t):
+        raise SystemExit('brak osm2clarion w %s - uruchom: leafmod%s setup' % (os.path.dirname(t), '-ze1' if ZE1 else ''))
+    if t not in sys.path:
+        sys.path.insert(0, t)
 
 
 def py(*args, **kw):

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""leafmod - budowa karty nawigacji Nissan Leaf ZE0 (Clarion QY7): mapy z OSM, przyciski, łatki, nagrywanie.
+"""leafmod - budowa karty nawigacji Nissan Leaf: mapy z OSM, przyciski, łatki, nagrywanie.
+Leaf ZE0 (Clarion QY7): polecenie leafmod. Leaf ZE1 (2018+, Clarion QY8): leafmod-ze1 albo leafmod --ze1,
+z poleceniami setup, mapy, nagraj, info i zbuduj-mape (przyciski i łatki są tylko dla ZE0).
 
   leafmod              menu główne
   leafmod setup        przygotowanie WSL (pakiety, repozytoria, obraz bazowy)
@@ -15,6 +17,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if '--ze1' in sys.argv[1:]:                # przed importem konf: od auta zależy katalog roboczy
+    sys.argv.remove('--ze1')
+    os.environ['LEAFMOD_AUTO'] = 'ZE1'
 from lm import konf as K          # noqa: E402
 from lm import ui                 # noqa: E402
 
@@ -25,9 +30,9 @@ def glowne():
         u = K.ustawienia()
         stan = 'baza: %s' % (u.get('baza') or 'NIE USTAWIONA - zacznij od "Środowisko"')
         try:
-            w = ui.menu('leafmod: karta nawigacji Leaf ZE0\n%s' % stan, [
-                ('mapy', '1. Mapy: zestawy obszarów, budowa i aktualizacja'),
-                ('karta', '2. Karta: przyciski, łatki, budowa obrazu'),
+            w = ui.menu('leafmod: karta nawigacji Leaf %s\n%s' % (K.AUTO, stan), [
+                ('mapy', '1. Mapy: zestawy obszarów, budowa i aktualizacja')] + ([] if K.ZE1 else [
+                ('karta', '2. Karta: przyciski, łatki, budowa obrazu')]) + [
                 ('nagraj', '3. Nagraj obraz na kartę SD'),
                 ('setup', '4. Środowisko: pakiety, repozytoria, obraz bazowy'),
                 ('info', '5. Co jest na obrazie karty'),
@@ -62,6 +67,9 @@ def main(argv):
         return glowne()
     c, rest = argv[0], argv[1:]
     from lm import karta, mapy, nagraj, srodowisko
+    if K.ZE1 and c in ('karta', 'zbuduj', 'log', 'przejazdy'):
+        sys.exit('leafmod %s działa tylko z kartą Leafa ZE0: przyciski, łatki i programy są napisane dla\n'
+                 'oprogramowania X210 (Clarion QY7). Na ZE1 gotową kartą jest obraz z menu Mapy.' % c)
     if c in ('-h', '--help', 'help', 'pomoc'):
         print(__doc__)
     elif c == 'setup':

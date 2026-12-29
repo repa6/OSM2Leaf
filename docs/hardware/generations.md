@@ -56,6 +56,11 @@ drivers, not a verbatim board with added modules only.
 
 ## What would be needed for a real ZE1 column
 
+Reported by others, not measured here: [osm2clarion](https://github.com/albertbm/osm2clarion) (`be65697`,
+`tools/cardinfo.py`) identifies the European ZE1 unit QY8602NB as a QY8 of generation G218, map format
+`X08-03-00`, DATA VERSION `17/09/01/01`, and lists it as tested. The cells above stay `unknown` until we read
+an image ourselves.
+
 A 2018+ Leaf 2 / ZE1 EU (or US) navigation SD card image — its first ~256 MiB
 is enough to read ROMHDR, module lists and header strings with the same
 commands. The 2019 e-NV200 QY8x image is a different engine family

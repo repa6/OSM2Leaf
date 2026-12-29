@@ -122,8 +122,9 @@ def nagraj_windows(img, d, weryfikuj):
     txt = open(log, encoding='utf-8', errors='replace').read() if os.path.exists(log) else ''
     print(txt[-3000:])
     if 'GOTOWE' in txt:
-        ui.info('Karta nagrana%s.\nWysuń ją bezpiecznie i zablokuj w aucie (tryb aktualizacji + LeafSDTools).'
-                % (' i sprawdzona' if 'ZGODNA' in txt else ''))
+        ui.info('Karta nagrana%s.\nWysuń ją bezpiecznie%s.'
+                % (' i sprawdzona' if 'ZGODNA' in txt else '',
+                   '' if K.ZE1 else ' i zablokuj w aucie (tryb aktualizacji + LeafSDTools)'))
     else:
         ui.info('Nagrywanie się nie powiodło albo zostało przerwane.\nLog: %s' % log)
 
@@ -132,10 +133,11 @@ def nagraj_windows(img, d, weryfikuj):
 
 def nagraj(img=None):
     if not img:
-        obrazy = sorted([os.path.join(K.KARTY, f) for f in os.listdir(K.KARTY) if f.endswith('.img')]
-                        if os.path.isdir(K.KARTY) else [], key=os.path.getmtime, reverse=True)
+        kat = K.MAPY if K.ZE1 else K.KARTY       # na ZE1 obraz z mapą jest gotową kartą
+        obrazy = sorted([os.path.join(kat, f) for f in os.listdir(kat) if f.endswith('.img')]
+                        if os.path.isdir(kat) else [], key=os.path.getmtime, reverse=True)
         if not obrazy:
-            ui.info('Brak obrazów w %s. Najpierw zbuduj kartę.' % K.KARTY)
+            ui.info('Brak obrazów w %s. Najpierw zbuduj %s.' % (kat, 'mapę' if K.ZE1 else 'kartę'))
             return
         img = ui.menu('Który obraz nagrać?', [(p, '%s  (%s)' % (os.path.basename(p), time.strftime(
             '%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(p))))) for p in obrazy])

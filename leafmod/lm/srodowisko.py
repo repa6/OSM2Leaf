@@ -15,6 +15,10 @@ PAKIETY = ['dialog', 'whiptail', 'mtools', 'osmium-tool', 'wget', 'git', 'unzip'
 REPO = {'osm2leaf': 'https://github.com/wbielak-stack/OSM2Leaf', 'osm2clarion': 'https://github.com/neutrinus/osm2clarion'}
 # Fork OSM2Leaf (z leafmod w katalogu leafmod/) zastępuje repozytorium autora; stara instalacja
 # z remote neutrinus/OSM2Leaf jest przełączana na fork (fork ma całą historię, więc git pull działa).
+if K.ZE1:
+    # QY8 (ZE1) robi osm2clarion autora: na QY8602NB jest sprawdzony w aucie. Fork neutrinusa rozwija QY7,
+    # a OSM2Leaf (łatki programu radia) na kartach ZE1 nie ma zastosowania.
+    REPO = {'osm2clarion': 'https://github.com/albertbm/osm2clarion'}
 STARE_REPO = {'osm2leaf': ('neutrinus/OSM2Leaf',)}
 SKORKA_181 = '94d1d9b45cfe9c68'          # fabryczna skórka X210ECNI.181 (substance.skn)
 TFAT_SKN = 0x1C8400400                  # wolumen TFAT16 ze skórką
@@ -66,7 +70,48 @@ def skorka_sha(path):
     return hashlib.sha256(cur).hexdigest()[:16]
 
 
+def karta_ze1(path):
+    """CardInfo karty ZE1 (czyta ją cardinfo.py z osm2clarion) albo SystemExit z powodem, czemu się nie nadaje."""
+    K.o2c()
+    import cardinfo
+    try:
+        i = cardinfo.read(path)
+    except cardinfo.CardError as e:
+        raise SystemExit('to nie jest obraz karty Clarion: %s' % e)
+    jest = '%s, %s, rynek: %s' % (i.series, i.app or 'wersja nieznana', i.market or 'nieznany')
+    if i.series != 'QY8' or i.generation != 218:
+        raise SystemExit('to nie jest karta Leafa ZE1 (potrzebna QY8 generacji G218, a jest: %s).\n'
+                         'Do karty Leafa 2011-2017 służy zwykłe "leafmod".' % jest)
+    if i.japanese or i.market != 'Europe':
+        raise SystemExit('leafmod dla ZE1 obsługuje tylko karty europejskie (jest: %s)' % jest)
+    if not i.tiles or not i.data_version:
+        raise SystemExit('na karcie nie ma kafelków mapy albo ich wersji - kopia jest niepełna?')
+    return i
+
+
+def opis_karty_ze1(path):
+    i = karta_ze1(path)
+    return '\n'.join(['plik: %s' % path,
+                      'wielkość: %.2f GiB%s' % (i.gib, '' if i.stock_size else ' (INNA niż fabryczna karta QY8, 14-16 GiB)'),
+                      'oprogramowanie: %s (Leaf ZE1)' % i.app,
+                      'baza map: %s, DATA VERSION %s, kafelków: %d' % (i.db_code or '?', i.data_version, i.tiles),
+                      'wolne miejsce: %s' % ('%.2f GiB' % (i.free_bytes / (1 << 30)) if i.free_bytes is not None else '?')])
+
+
+def kopia_dla_windows(img):
+    kw = K.ustawienia().get('kopia_windows')
+    if not kw:
+        return
+    if os.path.isdir(kw) and K.wolne_gb(kw) > os.path.getsize(img) / 1e9 + 0.5:
+        ui.naglowek('kopia dla Windows: %s' % kw)
+        K.kopia_rzadka(img, os.path.join(kw, os.path.basename(img)), 'kopia dla Windows')
+    else:
+        ui.uwaga('nie kopiuję do %s (brak katalogu albo za mało miejsca)' % kw)
+
+
 def opis_karty(path):
+    if K.ZE1:
+        return opis_karty_ze1(path)
     part, name = oprogramowanie(path)
     out = ['plik: %s' % path, 'wielkość: %d B%s' % (os.path.getsize(path), '' if os.path.getsize(path) == K.OBRAZ_B else ' (INNA niż SDC08-EVEUR 8057257984)'),
            'oprogramowanie: %s, część %s' % (name, part)]
@@ -126,12 +171,15 @@ def baza_ok():
     b = u.get('baza')
     if b and os.path.exists(b) and mbr_ok(b):
         return b
-    kand = [p for p in glob.glob('/mnt/d/Leaf/MapBackup/oryginal*') + glob.glob(os.path.join(K.LEAF, 'out', 'oryginal*'))
+    kat = '/mnt/d/Leaf/MapBackup' + ('-ZE1' if K.ZE1 else '')
+    kand = [p for p in glob.glob(kat + '/oryginal*') + glob.glob(os.path.join(K.LEAF, 'out', 'oryginal*'))
             if os.path.isfile(p)]
     src = ui.tekst('Ścieżka kopii ORYGINALNEJ karty mapy (obraz z ImageUSB/Win32DiskImager, ścieżka w WSL):',
-                   kand[0] if kand else '/mnt/d/Leaf/MapBackup/oryginal.bin')
+                   kand[0] if kand else kat + '/oryginal.bin')
     if not os.path.isfile(src):
         raise SystemExit('nie ma pliku %s' % src)
+    if K.ZE1 and not naglowek_imageusb(src):
+        karta_ze1(src)                      # przed kopiowaniem 16 GB
     dst = os.path.join(K.LEAF, 'baza.img')
     if naglowek_imageusb(src):
         ui.naglowek('obraz z ImageUSB: zdejmuję 512-bajtowy nagłówek -> %s' % dst)
@@ -144,6 +192,8 @@ def baza_ok():
             dst = src
     if not mbr_ok(dst):
         raise SystemExit('%s nie wygląda na obraz karty (brak MBR)' % dst)
+    if K.ZE1:
+        karta_ze1(dst)
     u['baza'] = dst
     K.zapisz()
     ui.info('Obraz bazowy:\n\n' + opis_karty(dst))
@@ -188,6 +238,7 @@ def setup():
     u['kopia_windows'] = w
     K.zapisz()
     ui.naglowek('kontrola osm2clarion (doctor)')
-    K.run(['uv', 'run', 'build.py', 'doctor', '--profile', 'poland', '--base', u['baza']], cwd=u['osm2clarion'],
+    # profil poland jest dla kart QY7; kartę ZE1 doctor sprawdza bez profilu
+    K.run(['uv', 'run', 'build.py', 'doctor'] + ([] if K.ZE1 else ['--profile', 'poland']) + ['--base', u['baza']], cwd=u['osm2clarion'],
           check=False, zywo=True, opis='kontrola osm2clarion')
     ui.info('Środowisko gotowe. Uwagi z "doctor" (WARN/FAIL) są powyżej w terminalu.')

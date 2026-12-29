@@ -32,7 +32,7 @@ def _wt(args, ok='OK (Enter)', cancel='Wstecz (Esc)'):
         args = [a if a != '--notags' else '--no-tags' for a in args]
     else:
         btn = ['--ok-button', ok, '--cancel-button', cancel, '--yes-button', 'Tak', '--no-button', 'Nie']
-    cmd = [_WT, '--title', TITLE, '--backtitle', 'leafmod: karta nawigacji Nissan Leaf ZE0   '
+    cmd = [_WT, '--title', TITLE, '--backtitle', 'leafmod: karta nawigacji Nissan Leaf %s   ' % os.environ.get('LEAFMOD_AUTO', 'ZE0').upper() +
            '(strzałki/mysz, Enter = wybierz, Esc = wstecz)'] + btn + args
     cmd = [str(x) for x in cmd]
     cmd = [x.replace('{H}', str(h)).replace('{W}', str(w)).replace('{L}', str(max(h - 8, 4))) for x in cmd]
