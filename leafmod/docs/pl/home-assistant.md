@@ -114,6 +114,8 @@ ciśnienia ze stacji domowej bierze historię z recordera.
 **Informacje > LeafMod > Wyślij logi do HA** (w miejscu nieczynnego w Polsce „Informacje o ruchu >
 Pogoda”; tytuł i przycisk menu nazywają się „LeafMod”).
 
+![menu Informacje > LeafMod](../img/menu-leafmod.png)
+
 ![ekran Wyślij logi do HA](../img/logi-ekran.png) ![wysyłanie](../img/logi-wysylanie.png)
 
 Ekran pokazuje, ile każdego logu z karty (`WB_CAN.TXT`, `WBFAST.TXT`, `wba.log`, `WBLAD.LOG`…) nie
