@@ -94,6 +94,7 @@ Dla użytkownika:
 - [Alerty z Home Assistanta](docs/pl/alerty-ha.md): pasek w nawigacji, Cloudflare, test
 - [DOOM](docs/pl/doom.md): sterowanie, wyjście, ograniczenia
 - [Zgodność z innymi wersjami oprogramowania](docs/pl/zgodnosc.md)
+- [Nie mieszkam w Polsce](docs/pl/inny-kraj.md): mapy, POI i ładowarki w innym kraju
 - [Pytania i problemy](docs/pl/faq.md)
 
 Dla chcących rozwijać leafmod albo badać radio:

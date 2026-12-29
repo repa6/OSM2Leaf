@@ -98,6 +98,7 @@ For users:
 - [Home Assistant alerts](docs/en/ha-alerts.md): navigation bar, Cloudflare, test
 - [DOOM](docs/en/doom.md): controls, exit, limitations
 - [Compatibility with other firmware versions](docs/en/compatibility.md)
+- [Not in Poland?](docs/en/other-country.md): maps, POI and chargers for another country
 - [Questions and problems](docs/en/faq.md)
 
 For those who want to develop leafmod or study the head unit:
