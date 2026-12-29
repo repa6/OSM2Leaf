@@ -1,29 +1,88 @@
 # OSM2Leaf
 
-> ## This fork: leafmod
+> ## This fork: leafmod, a second life for the Nissan Leaf ZE0 navigation
 >
-> **[leafmod](leafmod/README.en.md)** ([po polsku](leafmod/README.md)) is a card-building wizard for the ZE0
-> Leaf's QY7 unit (firmware X210ECNI.181; an address search rates other versions). From a copy of your own
-> map card it builds a new one with OSM maps, Polish menus and voice, flat skins, new steering-wheel button
-> functions (battery screen with a CAN logger, CARWINGS channel, phone voice assistant, service menu, DOOM),
-> **alerts from Home Assistant**, a self-locking card and unlocking from the unit's menu.
+> ![A Nissan Leaf ZE0 dashboard: the factory Clarion unit shows the leafmod battery screen with SoC, GID, SOH and the 12 V battery](leafmod/docs/img/auto/deska-bateria.jpg)
 >
-> ![The unit's menu in the three leafmod skins](leafmod/docs/img/skorki.png)
+> The first-generation Leaf's Clarion QY7 navigation was left behind by its maker: the maps stopped being
+> updated years ago and the connected services went quiet. **leafmod brings it back to life.** It builds a
+> new SD card from a copy of your own: current maps from OpenStreetMap, Polish menus and voice, new screens and
+> functions written for the unit's Windows CE, and a link to your Home Assistant through the car's own modem.
+> The unit's firmware is not touched: everything lives on the card and in RAM, so taking the card out brings
+> back the factory state.
 >
-> **The biggest find for further hacking: the navigation unit has full internet access through the TCU's
-> 2G modem.** A program on the card dials the factory RAS entry (`DCCRasEntry`, about 8.5 s) and then uses
-> plain Winsock: DNS, TCP, ICMP. See **[Internet from the TCU modem](leafmod/docs/dev/en/internet-tcu.md)**
-> (with timings measured in a car).
+> **[leafmod](leafmod/README.en.md)** ([po polsku](leafmod/README.md)) is the wizard that does it. It needs
+> firmware X210ECNI.181; for other versions an address search tells you, item by item, what will work.
 >
-> - **Home Assistant:** the **Leafmod** integration (`custom_components/leafmod`, installable as a HACS custom
->   repository) handles the alerts, 12 V data, OpenCARWINGS channels and logs sent from the car, with a trip
->   report panel. See [Home Assistant: the Leafmod integration](leafmod/docs/en/home-assistant.md).
+> ### What the unit can do now
+>
+> <table>
+> <tr>
+> <td width="50%"><img src="leafmod/docs/img/auto/menu-polskie.jpg" alt="Polish menu in the flat olive skin"><br>
+> <b>New maps, Polish menu and voice.</b> OSM maps of Poland or any region, POI with Polish names and brand
+> icons (Orlen, Biedronka, Żabka...), a Leaf as the car marker, flat skins, Polish voice prompts.</td>
+> <td width="50%"><img src="leafmod/docs/img/auto/alert-12v.jpg" alt="12 V battery alarm bar over the menu"><br>
+> <b>12 V battery watch.</b> The unit reads the 12 V voltage from the CAN bus and warns on screen when the
+> battery drains with the car off. This one is real: 10.88 V before READY.</td>
+> </tr>
+> <tr>
+> <td><img src="leafmod/docs/img/auto/ladowarka-lotnisko.jpg" alt="Nearby charger: Kraków Airport, CHAdeMO 50 kW, live availability and prices"><br>
+> <b>Nearby chargers, live.</b> A charger catalogue on the card (Elocity + EIPA, the Polish public register)
+> with connectors, power and prices, plus live availability fetched through the TCU modem.</td>
+> <td><img src="leafmod/docs/img/auto/logi-wysylka.jpg" alt="Send logs to HA: upload progress bar"><br>
+> <b>Home Assistant integration.</b> Alerts from HA on the car's screen, 12 V data, OpenCARWINGS channels
+> (home energy, gate, preheat, weather, chargers) and the card's logs uploaded over the modem.</td>
+> </tr>
+> <tr>
+> <td><img src="leafmod/docs/img/ha-panel-jazda.png" alt="Leafmod panel in Home Assistant: one trip with speed chart"><br>
+> <b>Trip and charging reports.</b> From the CAN logs: energy per trip, speed vs. consumption, heating share,
+> CHAdeMO power curves, all in a Home Assistant panel.</td>
+> <td><img src="leafmod/docs/img/auto/doom-gra.jpg" alt="DOOM running on the Leaf's navigation unit"><br>
+> <b>And it runs DOOM.</b> The final proof of full control over the unit: native SH-4 code, touch controls,
+> the unit's own display planes. (Parked only.)</td>
+> </tr>
+> </table>
+>
+> Also: steering-wheel and panel buttons with new functions (battery screen, CARWINGS channel, phone voice
+> assistant, service menu, probes), a GPS clock without the 2007 rollover bug, the card locked to your car
+> and unlocked from the unit's menu, start-up animations.
+>
+> <img src="leafmod/docs/img/kreator.gif" alt="The leafmod wizard: map set, buttons, patches, skin, summary" width="720">
+>
+> *The wizard in WSL: pick the maps, give the buttons new jobs, tick the patches, choose a skin. It checks the
+> card first and says what will work.*
+>
+> ### A base for deeper research
+>
+> Everything learnt on the way is written down, so this repository can serve as a starting point for anyone
+> who wants to dig further into the unit:
+>
+> - **The unit has full internet access through the TCU's 2G modem.** A program on the card dials the factory
+>   RAS entry (`DCCRasEntry`, about 8.5 s) and then uses plain Winsock: DNS, TCP, ICMP; HTTPS works with
+>   BearSSL compiled for SH-4 (the system has no TLS of its own).
+>   See **[Internet from the TCU modem](leafmod/docs/dev/en/internet-tcu.md)** (timings measured in a car).
+> - **Writing programs for the unit**: WinCE/SH-4 DLLs built with a stock cross compiler, the display
+>   planes, touch, the navigation's event table, CAN frames from the AV bus
+>   ([developer notes](leafmod/docs/dev/en/architecture.md)).
+> - **An address search** that finds every patched place by pattern, so the patches can be rated on other
+>   firmware versions, and a catalogue of all patches.
+> - **Protocols** between the car and Home Assistant (alerts, logs), documented and tested.
+> - **Emulator testing** on [leaf-hu-emulator](https://github.com/neutrinus/leaf-hu-emulator): every screen
+>   was first run there.
+>
+> ### Get it
+>
 > - **Download:** the ready package is under **[Releases](https://github.com/wbielak-stack/OSM2Leaf/releases/latest)**:
 >   unzip it on Windows and run `uruchom.cmd` (needs WSL with Ubuntu), or follow the
 >   [installation guide](leafmod/docs/en/installation.md).
+> - **Home Assistant:** the **Leafmod** integration (`custom_components/leafmod`, installable as a HACS custom
+>   repository). See [Home Assistant: the Leafmod integration](leafmod/docs/en/home-assistant.md).
 > - **Docs:** [user guide](leafmod/README.en.md#documentation) and
->   [developer notes](leafmod/docs/dev/en/architecture.md) (patch catalogue, address search, writing
->   programs for WinCE/SH-4, alert protocol, emulator testing).
+>   [developer notes](leafmod/docs/dev/en/architecture.md).
+>
+> No Nissan, Clarion or Hitachi files are in this repository: skins are stored as differences, patches as
+> patterns, and the wizard works on a copy of your own card. Photos: a real ZE0 in Poland; screenshots:
+> the emulator and a test Home Assistant.
 >
 > leafmod is built entirely on the work of **Marek Hobler ([neutrinus](https://github.com/neutrinus))**:
 > this repository, osm2clarion and leaf-hu-emulator. Thank you, Marek: without your research none of it
